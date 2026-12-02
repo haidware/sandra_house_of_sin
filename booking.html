@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Book Your Night | Sandra's House of Sin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://js.paystack.co/v1/inline.js"></script>
+</head>
+<body class="inner-page">
+  <header class="nav-wrap"><nav class="nav"><a class="brand" href="index.html"><img class="brand-logo" src="assets/sandras-house-of-sin-logo.png" alt="Sandra's House of Sin"></a><button class="menu-toggle" type="button" aria-expanded="false"><span></span><span></span></button><div class="nav-links"><a href="gallery.html">Gallery</a><a href="events.html">Events</a><a href="mailto:hello@sandrashouseofsin.com">Contact</a></div><a class="nav-cta" href="events.html">Events ↗</a></nav></header>
+  <main>
+    <section class="page-hero"><div class="container"><p class="kicker">SECURE YOUR PLACE</p><h1>BOOK YOUR<br /><em>UNFORGETTABLE NIGHT</em></h1></div></section>
+    <section class="dark-section section"><div class="container booking-layout">
+      <form class="booking-form" id="booking-form">
+        <h2>Guest details</h2>
+        <label>Full name<input name="name" type="text" autocomplete="name" required placeholder="Your name"></label>
+        <div class="form-row"><label>Email address<input name="email" type="email" autocomplete="email" required placeholder="you@example.com"></label><label>Phone number<input name="phone" type="tel" autocomplete="tel" required placeholder="+234"></label></div>
+        <label>Preferred date<input name="date" type="date" required></label>
+        <div class="package-radio-list">
+          <label><input type="radio" name="package" value="Standard" data-price="40000" checked> <span><strong>Standard</strong><small>Gate fee + hotel accommodation; bring your chosen partner</small></span><b>₦40,000</b></label>
+          <label><input type="radio" name="package" value="Premium" data-price="80000"> <span><strong>Premium</strong><small>Gate fee + hotel + partner arrangement and settlement</small></span><b>₦80,000</b></label>
+        </div>
+        <button class="button button-gold pay-button" id="pay-button" type="submit">Pay ₦40,000 with Paystack <span>→</span></button>
+        <p class="secure-note">🔒 Secure checkout powered by Paystack</p>
+      </form>
+      <aside class="booking-summary">
+        <h3>Booking summary</h3>
+        <div class="summary-line"><span>Event</span><strong>A Night With Sandra</strong></div>
+        <div class="summary-line"><span>Package</span><strong id="summary-package">Standard</strong></div>
+        <div class="summary-line"><span>Package price</span><strong id="summary-total">₦40,000</strong></div>
+        <div class="summary-total"><span>Total</span><strong id="summary-checkout-total">₦40,000</strong></div>
+      </aside>
+    </div></section>
+  </main>
+  <footer><div class="container footer-grid"><a class="brand footer-brand" href="index.html"><img class="brand-logo" src="assets/sandras-house-of-sin-logo.png" alt="Sandra's House of Sin"></a><p>Private nights. Unforgettable experiences.</p><div class="footer-links"><a href="events.html">Events</a><a href="packages.html">Packages</a><a href="details.html">Details</a></div></div></footer>
+  <script src="script.js"></script>
+</body>
+</html>

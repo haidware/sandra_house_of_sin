@@ -1,4 +1,3 @@
-const adminClient = window.sandraSupabase;
 const adminNotice = document.querySelector("#admin-notice");
 const setupPanel = document.querySelector("#admin-setup");
 const loginForm = document.querySelector("#login-form");
@@ -18,16 +17,33 @@ function showNotice(message, type) {
   adminNotice.className = `admin-notice${type ? ` is-${type}` : ""}`;
 }
 
-function showAdminSetup() {
+async function adminRequest(url, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (options.body && !(options.body instanceof Blob)) {
+    headers.set("Content-Type", "application/json");
+    options.body = JSON.stringify(options.body);
+  }
+  const response = await fetch(url, {
+    ...options,
+    headers,
+    credentials: "same-origin"
+  });
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error(`The server returned an invalid response (${response.status}).`);
+  }
+  if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);
+  return result;
+}
+
+function showAdminSetup(message) {
   setupPanel.hidden = false;
   loginForm.hidden = true;
   workspace.hidden = true;
-  showNotice(
-    window.supabase && window.supabase.createClient
-      ? "Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Railway, then redeploy."
-      : "Supabase could not load. Check your internet connection and reload this page.",
-    "error"
-  );
+  signOutButton.hidden = true;
+  showNotice(message, "error");
 }
 
 function slugify(value) {
@@ -111,14 +127,14 @@ function resetEventForm() {
   packageList.replaceChildren();
   addPackageRow({
     name: "Standard",
-    price: 40000,
-    description: "Bring your chosen partner",
+    price: 60000,
+    description: "Event gate fee and hotel accommodation",
     inclusions: ["Event gate fee", "Hotel accommodation"]
   });
   addPackageRow({
     name: "Premium",
-    price: 80000,
-    description: "Premium event experience",
+    price: 100000,
+    description: "Premium event package",
     inclusions: ["Event gate fee", "Hotel accommodation"]
   });
 }
@@ -155,43 +171,15 @@ function renderEventList() {
 }
 
 async function loadEvents() {
-  const { data, error } = await adminClient
-    .from("events")
-    .select("*")
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: true });
-  if (error) throw error;
-
-  eventsCache = data || [];
+  eventsCache = await adminRequest("/api/admin/events");
   renderEventList();
   galleryEventSelect.replaceChildren(new Option("General gallery", ""));
-  eventsCache.forEach((event) => {
-    galleryEventSelect.add(new Option(event.title, event.id));
-  });
+  eventsCache.forEach((event) => galleryEventSelect.add(new Option(event.title, event.id)));
 }
 
 async function selectEvent(eventId) {
   showNotice("", "");
-  const { data: event, error } = await adminClient
-    .from("events")
-    .select("*")
-    .eq("id", eventId)
-    .single();
-  if (error) {
-    showNotice(error.message, "error");
-    return;
-  }
-
-  const { data: packages, error: packageError } = await adminClient
-    .from("event_packages")
-    .select("*")
-    .eq("event_id", eventId)
-    .order("sort_order", { ascending: true });
-  if (packageError) {
-    showNotice(packageError.message, "error");
-    return;
-  }
-
+  const { event, packages } = await adminRequest(`/api/admin/events/${encodeURIComponent(eventId)}`);
   eventForm.elements.id.value = event.id;
   eventForm.elements.title.value = event.title;
   eventForm.elements.slug.value = event.slug;
@@ -200,6 +188,8 @@ async function selectEvent(eventId) {
   eventForm.elements.summary.value = event.summary || "";
   eventForm.elements.write_up.value = event.write_up || "";
   eventForm.elements.hotel_name.value = event.hotel_name || "";
+  eventForm.elements.location.value = event.location || "";
+  eventForm.elements.hotel_booking_url.value = event.hotel_booking_url || "";
   eventForm.elements.sort_order.value = String(event.sort_order || 0);
   eventForm.elements.is_featured.checked = event.is_featured;
   eventForm.elements.is_published.checked = event.is_published;
@@ -225,18 +215,16 @@ async function selectEvent(eventId) {
 
 async function uploadImage(file, folder) {
   if (!file || !file.name || !file.size) return null;
-  if (!file.type.startsWith("image/")) throw new Error("Choose an image file.");
+  if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+    throw new Error("Choose a JPEG, PNG, WebP or GIF image.");
+  }
   if (file.size > 8 * 1024 * 1024) throw new Error("Images must be 8 MB or smaller.");
 
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
-  const path = `${folder}/${crypto.randomUUID()}-${safeName}`;
-  const { error } = await adminClient.storage
-    .from("sandra-site-media")
-    .upload(path, file, { cacheControl: "3600", contentType: file.type });
-  if (error) throw error;
-
-  const { data } = adminClient.storage.from("sandra-site-media").getPublicUrl(path);
-  return { url: data.publicUrl, path };
+  return adminRequest(`/api/admin/upload?folder=${encodeURIComponent(folder)}`, {
+    method: "POST",
+    headers: { "Content-Type": file.type },
+    body: file
+  });
 }
 
 function readPackages() {
@@ -274,64 +262,31 @@ async function saveEvent(event) {
     return;
   }
 
-  const eventId = String(formData.get("id") || "");
   const image = await uploadImage(formData.get("image"), "events");
   const payload = {
-    title,
-    slug,
-    tagline: String(formData.get("tagline") || "").trim(),
-    event_date: String(formData.get("event_date") || "") || null,
-    summary: String(formData.get("summary") || "").trim(),
-    write_up: String(formData.get("write_up") || "").trim(),
-    hotel_name: String(formData.get("hotel_name") || "").trim(),
-    image_url: image ? image.url : currentEventImage.url,
-    image_path: image ? image.path : currentEventImage.path,
-    is_featured: formData.get("is_featured") === "on",
-    is_published: formData.get("is_published") === "on",
-    sort_order: Number(formData.get("sort_order")) || 0
+    id: String(formData.get("id") || "") || null,
+    event: {
+      title,
+      slug,
+      tagline: String(formData.get("tagline") || "").trim(),
+      event_date: String(formData.get("event_date") || "") || null,
+      summary: String(formData.get("summary") || "").trim(),
+      write_up: String(formData.get("write_up") || "").trim(),
+      hotel_name: String(formData.get("hotel_name") || "").trim(),
+      location: String(formData.get("location") || "").trim(),
+      hotel_booking_url: String(formData.get("hotel_booking_url") || "").trim(),
+      image_url: image ? image.image_url : currentEventImage.url,
+      image_path: image ? image.image_path : currentEventImage.path,
+      is_featured: formData.get("is_featured") === "on",
+      is_published: formData.get("is_published") === "on",
+      sort_order: Number(formData.get("sort_order")) || 0
+    },
+    packages
   };
-
-  let savedEvent;
-  if (eventId) {
-    const { data, error } = await adminClient
-      .from("events")
-      .update(payload)
-      .eq("id", eventId)
-      .select()
-      .single();
-    if (error) throw error;
-    savedEvent = data;
-  } else {
-    const { data, error } = await adminClient
-      .from("events")
-      .insert(payload)
-      .select()
-      .single();
-    if (error) throw error;
-    savedEvent = data;
-  }
-
-  if (packages.length) {
-    const packageRows = packages.map((item) => ({ ...item, event_id: savedEvent.id, is_active: true }));
-    const { error: packageError } = await adminClient
-      .from("event_packages")
-      .upsert(packageRows, { onConflict: "event_id,slug" });
-    if (packageError) throw packageError;
-  }
-
-  let deactivateQuery = adminClient
-    .from("event_packages")
-    .update({ is_active: false })
-    .eq("event_id", savedEvent.id);
-  if (packages.length) {
-    deactivateQuery = deactivateQuery.not(
-      "slug",
-      "in",
-      `(${packages.map((item) => `"${item.slug}"`).join(",")})`
-    );
-  }
-  const { error: deactivateError } = await deactivateQuery;
-  if (deactivateError) throw deactivateError;
+  const { event: savedEvent } = await adminRequest("/api/admin/events", {
+    method: "POST",
+    body: payload
+  });
 
   await loadEvents();
   await selectEvent(savedEvent.id);
@@ -371,14 +326,10 @@ function renderGallery(images) {
     toggle.textContent = image.is_published ? "Hide" : "Publish";
     toggle.addEventListener("click", async () => {
       try {
-        const { error } = await adminClient
-          .from("gallery_images")
-          .update({ is_published: !image.is_published })
-          .eq("id", image.id);
-        if (error) {
-          showNotice(error.message, "error");
-          return;
-        }
+        await adminRequest(`/api/admin/gallery/${encodeURIComponent(image.id)}`, {
+          method: "PATCH",
+          body: { is_published: !image.is_published }
+        });
         await loadGallery();
         showNotice("Gallery visibility updated.", "success");
       } catch (error) {
@@ -393,23 +344,16 @@ function renderGallery(images) {
     remove.addEventListener("click", async () => {
       if (!window.confirm(`Delete “${image.caption}” from the gallery?`)) return;
       try {
-        const { error } = await adminClient.from("gallery_images").delete().eq("id", image.id);
-        if (error) {
-          showNotice(error.message, "error");
-          return;
-        }
-        if (image.image_path) {
-          const { error: storageError } = await adminClient.storage
-            .from("sandra-site-media")
-            .remove([image.image_path]);
-          if (storageError) {
-            showNotice(`Gallery entry deleted; image cleanup failed: ${storageError.message}`, "error");
-            await loadGallery();
-            return;
-          }
-        }
+        const result = await adminRequest(`/api/admin/gallery/${encodeURIComponent(image.id)}`, {
+          method: "DELETE"
+        });
         await loadGallery();
-        showNotice("Gallery image deleted.", "success");
+        showNotice(
+          result.cleanupError
+            ? `Gallery entry deleted; image cleanup failed: ${result.cleanupError}`
+            : "Gallery image deleted.",
+          result.cleanupError ? "error" : "success"
+        );
       } catch (error) {
         showNotice(`Could not delete gallery image: ${error.message}`, "error");
       }
@@ -421,13 +365,7 @@ function renderGallery(images) {
 }
 
 async function loadGallery() {
-  const { data, error } = await adminClient
-    .from("gallery_images")
-    .select("*")
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  renderGallery(data || []);
+  renderGallery(await adminRequest("/api/admin/gallery"));
 }
 
 async function saveGalleryImage(event) {
@@ -442,16 +380,18 @@ async function saveGalleryImage(event) {
 
   showNotice("Uploading gallery image…");
   const image = await uploadImage(file, "gallery");
-  const { error } = await adminClient.from("gallery_images").insert({
-    caption: String(formData.get("caption") || "").trim(),
-    alt_text: String(formData.get("alt_text") || "").trim(),
-    event_id: String(formData.get("event_id") || "") || null,
-    sort_order: Number(formData.get("sort_order")) || 0,
-    is_published: formData.get("is_published") === "on",
-    image_url: image.url,
-    image_path: image.path
+  await adminRequest("/api/admin/gallery", {
+    method: "POST",
+    body: {
+      caption: String(formData.get("caption") || "").trim(),
+      alt_text: String(formData.get("alt_text") || "").trim(),
+      event_id: String(formData.get("event_id") || "") || null,
+      sort_order: Number(formData.get("sort_order")) || 0,
+      is_published: formData.get("is_published") === "on",
+      image_url: image.image_url,
+      image_path: image.image_path
+    }
   });
-  if (error) throw error;
 
   form.reset();
   form.elements.sort_order.value = "0";
@@ -460,38 +400,15 @@ async function saveGalleryImage(event) {
   showNotice("Gallery image uploaded.", "success");
 }
 
-async function showWorkspace(session) {
-  if (!session) {
+async function showWorkspace(authenticated) {
+  if (!authenticated) {
     workspace.hidden = true;
     signOutButton.hidden = true;
     loginForm.hidden = false;
     return;
   }
 
-  showNotice("Checking administrator access…");
-  const { data, error } = await adminClient
-    .from("site_admins")
-    .select("user_id")
-    .eq("user_id", session.user.id)
-    .maybeSingle();
-  if (error) {
-    showNotice(`Could not verify admin access: ${error.message}`, "error");
-    return;
-  }
-  if (!data) {
-    try {
-      const { error: signOutError } = await adminClient.auth.signOut();
-      if (signOutError) {
-        showNotice(`This account is not authorized to manage the site. Sign-out failed: ${signOutError.message}`, "error");
-        return;
-      }
-      showNotice("This account is not authorized to manage the site.", "error");
-    } catch (signOutError) {
-      showNotice(`This account is not authorized to manage the site. Sign-out failed: ${signOutError.message}`, "error");
-    }
-    return;
-  }
-
+  showNotice("Loading site content…");
   loginForm.hidden = true;
   setupPanel.hidden = true;
   workspace.hidden = false;
@@ -507,103 +424,97 @@ async function showWorkspace(session) {
   }
 }
 
-if (!adminClient) {
-  showAdminSetup();
-} else {
-  loginForm.hidden = false;
-  adminClient.auth.getSession()
-    .then(({ data, error }) => {
-      if (error) {
-        showNotice(error.message, "error");
-        return;
-      }
-      return showWorkspace(data.session);
-    })
-    .catch((error) => showNotice(`Could not check the current session: ${error.message}`, "error"));
-  adminClient.auth.onAuthStateChange((_event, session) => {
-    window.setTimeout(() => {
-      showWorkspace(session).catch((error) =>
-        showNotice(`Could not update admin session: ${error.message}`, "error")
-      );
-    }, 0);
-  });
+async function initializeAdmin() {
+  try {
+    const session = await adminRequest("/api/admin/session");
+    if (!session.configured) {
+      showAdminSetup("Configure the admin and Supabase service variables in Railway to enable site management.");
+      return;
+    }
+    setupPanel.hidden = true;
+    loginForm.hidden = false;
+    await showWorkspace(session.authenticated);
+  } catch (error) {
+    showAdminSetup(`Could not check the admin service: ${error.message}`);
+  }
+}
 
-  loginForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    showNotice("Signing in…");
-    const data = new FormData(loginForm);
-    try {
-      const { data: result, error } = await adminClient.auth.signInWithPassword({
-        email: String(data.get("email") || "").trim(),
+loginForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  showNotice("Signing in…");
+  const data = new FormData(loginForm);
+  try {
+    await adminRequest("/api/admin/login", {
+      method: "POST",
+      body: {
+        username: String(data.get("username") || "").trim(),
         password: String(data.get("password") || "")
-      });
-      if (error) {
-        showNotice(error.message, "error");
-        return;
       }
-      loginForm.reset();
-      await showWorkspace(result.session);
-    } catch (error) {
-      showNotice(`Could not sign in: ${error.message}`, "error");
-    }
-  });
+    });
+    loginForm.reset();
+    await showWorkspace(true);
+  } catch (error) {
+    showNotice(`Could not sign in: ${error.message}`, "error");
+  }
+});
 
-  signOutButton.addEventListener("click", async () => {
-    try {
-      const { error } = await adminClient.auth.signOut();
-      if (error) showNotice(error.message, "error");
-      else showNotice("You have signed out.", "success");
-    } catch (error) {
-      showNotice(`Could not sign out: ${error.message}`, "error");
-    }
-  });
+signOutButton.addEventListener("click", async () => {
+  try {
+    await adminRequest("/api/admin/logout", { method: "POST", body: {} });
+    await showWorkspace(false);
+    showNotice("You have signed out.", "success");
+  } catch (error) {
+    showNotice(`Could not sign out: ${error.message}`, "error");
+  }
+});
 
-  document.querySelector("#new-event").addEventListener("click", resetEventForm);
-  document.querySelector("#add-package").addEventListener("click", () => addPackageRow({}));
-  eventForm.addEventListener("submit", async (event) => {
-    try {
-      await saveEvent(event);
-    } catch (error) {
-      showNotice(`Could not save event: ${error.message}`, "error");
-    }
-  });
-  document.querySelector("#gallery-form").addEventListener("submit", async (event) => {
-    try {
-      await saveGalleryImage(event);
-    } catch (error) {
-      showNotice(`Could not upload gallery image: ${error.message}`, "error");
-    }
-  });
+document.querySelector("#new-event").addEventListener("click", resetEventForm);
+document.querySelector("#add-package").addEventListener("click", () => addPackageRow({}));
+eventForm.addEventListener("submit", async (event) => {
+  try {
+    await saveEvent(event);
+  } catch (error) {
+    showNotice(`Could not save event: ${error.message}`, "error");
+  }
+});
+document.querySelector("#gallery-form").addEventListener("submit", async (event) => {
+  try {
+    await saveGalleryImage(event);
+  } catch (error) {
+    showNotice(`Could not upload gallery image: ${error.message}`, "error");
+  }
+});
 
-  eventForm.elements.title.addEventListener("input", () => {
-    if (!slugWasEdited) eventForm.elements.slug.value = slugify(eventForm.elements.title.value);
-  });
-  eventForm.elements.slug.addEventListener("input", () => {
-    slugWasEdited = true;
-    eventForm.elements.slug.value = slugify(eventForm.elements.slug.value);
-  });
-  eventForm.elements.image.addEventListener("change", () => {
-    const file = eventForm.elements.image.files[0];
-    if (!file) return;
-    const preview = document.querySelector("#event-image-preview");
-    preview.src = URL.createObjectURL(file);
-    preview.alt = `${eventForm.elements.title.value || "Event"} image preview`;
-    preview.hidden = false;
-  });
+eventForm.elements.title.addEventListener("input", () => {
+  if (!slugWasEdited) eventForm.elements.slug.value = slugify(eventForm.elements.title.value);
+});
+eventForm.elements.slug.addEventListener("input", () => {
+  slugWasEdited = true;
+  eventForm.elements.slug.value = slugify(eventForm.elements.slug.value);
+});
+eventForm.elements.image.addEventListener("change", () => {
+  const file = eventForm.elements.image.files[0];
+  if (!file) return;
+  const preview = document.querySelector("#event-image-preview");
+  preview.src = URL.createObjectURL(file);
+  preview.alt = `${eventForm.elements.title.value || "Event"} image preview`;
+  preview.hidden = false;
+});
 
-  document.querySelectorAll("[data-admin-tab]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const tabName = button.dataset.adminTab;
-      document.querySelectorAll("[data-admin-tab]").forEach((tab) => {
-        const active = tab === button;
-        tab.classList.toggle("is-active", active);
-        tab.setAttribute("aria-selected", String(active));
-      });
-      document.querySelectorAll("[data-admin-panel]").forEach((panel) => {
-        const active = panel.dataset.adminPanel === tabName;
-        panel.classList.toggle("is-active", active);
-        panel.hidden = !active;
-      });
+document.querySelectorAll("[data-admin-tab]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const tabName = button.dataset.adminTab;
+    document.querySelectorAll("[data-admin-tab]").forEach((tab) => {
+      const active = tab === button;
+      tab.classList.toggle("is-active", active);
+      tab.setAttribute("aria-selected", String(active));
+    });
+    document.querySelectorAll("[data-admin-panel]").forEach((panel) => {
+      const active = panel.dataset.adminPanel === tabName;
+      panel.classList.toggle("is-active", active);
+      panel.hidden = !active;
     });
   });
-}
+});
+
+initializeAdmin();

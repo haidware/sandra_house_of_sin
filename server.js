@@ -1,8 +1,16 @@
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 
 const root = __dirname;
+const adminCookieName = "sandra_admin_session";
+const sessionLifetimeMs = 8 * 60 * 60 * 1000;
+const loginWindowMs = 15 * 60 * 1000;
+const maxLoginAttempts = 8;
+const maxUploadBytes = 8 * 1024 * 1024;
+const sessions = new Map();
+const loginAttempts = new Map();
 const blockedRootPaths = new Set([
   "node_modules",
   "package-lock.json",
@@ -26,18 +34,65 @@ const mimeTypes = {
   ".woff2": "font/woff2"
 };
 
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
 function sendText(response, status, message) {
   response.writeHead(status, {
+    "Cache-Control": "no-store",
     "Content-Type": "text/plain; charset=utf-8",
     "X-Content-Type-Options": "nosniff"
   });
   response.end(message);
 }
 
+function sendJson(response, status, data, headers = {}) {
+  response.writeHead(status, {
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json; charset=utf-8",
+    "X-Content-Type-Options": "nosniff",
+    ...headers
+  });
+  response.end(JSON.stringify(data));
+}
+
 function getSupabaseConfig() {
   return {
     url: process.env.VITE_SUPABASE_URL || "",
     publishableKey: process.env.VITE_SUPABASE_ANON_KEY || ""
+  };
+}
+
+function getAdminConfig() {
+  const supabaseUrl = (process.env.VITE_SUPABASE_URL || "").replace(/\/+$/, "");
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+  const username = (process.env.SUPER_USER_NAME || "").trim();
+  const password = process.env.SUPER_USER_PASS_KEY || "";
+  let validUrl = false;
+
+  try {
+    const parsedUrl = new URL(supabaseUrl);
+    validUrl = parsedUrl.protocol === "https:"
+      || (parsedUrl.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsedUrl.hostname));
+  } catch {
+    validUrl = false;
+  }
+
+  return {
+    supabaseUrl,
+    serviceRoleKey,
+    username,
+    password,
+    configured: validUrl
+      && serviceRoleKey.length > 20
+      && username.length > 0
+      && username.length <= 128
+      && password.length >= 16
+      && password.length <= 512
   };
 }
 
@@ -51,7 +106,598 @@ function serveSupabaseConfig(response) {
   response.end(`window.SANDRA_SUPABASE_CONFIG = ${config};\n`);
 }
 
-const server = http.createServer((request, response) => {
+function isSameOrigin(request) {
+  const origin = request.headers.origin;
+  const host = String(request.headers.host || "").trim().toLowerCase();
+  const protocol = String(
+    request.headers["x-forwarded-proto"] || (request.socket.encrypted ? "https" : "http")
+  ).split(",")[0].trim().toLowerCase();
+  if (!origin || !host || !protocol) return false;
+
+  try {
+    const originUrl = new URL(origin);
+    return originUrl.host.toLowerCase() === host && originUrl.protocol === `${protocol}:`;
+  } catch {
+    return false;
+  }
+}
+
+function getCookie(request, name) {
+  const cookies = String(request.headers.cookie || "").split(";");
+  const entry = cookies.find((cookie) => cookie.trim().startsWith(`${name}=`));
+  return entry ? entry.trim().slice(name.length + 1) : "";
+}
+
+function getSession(request) {
+  const token = getCookie(request, adminCookieName);
+  const session = token && sessions.get(token);
+  if (!session) return null;
+  if (session.expiresAt <= Date.now()) {
+    sessions.delete(token);
+    return null;
+  }
+  return { token, ...session };
+}
+
+function setSessionCookie(request, response, token, maxAge) {
+  const forwardedProto = String(request.headers["x-forwarded-proto"] || "").split(",")[0].trim();
+  const secure = request.socket.encrypted || forwardedProto === "https";
+  response.setHeader(
+    "Set-Cookie",
+    `${adminCookieName}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? "; Secure" : ""}`
+  );
+}
+
+function clientAddress(request) {
+  const forwarded = request.headers["x-forwarded-for"];
+  if (typeof forwarded === "string" && forwarded.trim()) {
+    const addresses = forwarded.split(",").map((address) => address.trim()).filter(Boolean);
+    if (addresses.length) return addresses[addresses.length - 1];
+  }
+  return request.socket.remoteAddress || "unknown";
+}
+
+function getLoginAttemptState(request) {
+  const key = clientAddress(request);
+  const now = Date.now();
+  let state = loginAttempts.get(key);
+  if (!state || state.expiresAt <= now) {
+    state = { count: 0, expiresAt: now + loginWindowMs };
+    loginAttempts.set(key, state);
+  }
+  return { key, state };
+}
+
+function timingSafeEqualStrings(candidate, expected) {
+  const candidateBuffer = Buffer.from(candidate);
+  const expectedBuffer = Buffer.from(expected);
+  const maxBytes = 1024;
+  if (candidateBuffer.length > maxBytes || expectedBuffer.length > maxBytes) return false;
+  const left = Buffer.alloc(maxBytes);
+  const right = Buffer.alloc(maxBytes);
+  candidateBuffer.copy(left);
+  expectedBuffer.copy(right);
+  return crypto.timingSafeEqual(left, right) && candidateBuffer.length === expectedBuffer.length;
+}
+
+async function readRequestBuffer(request, maxBytes) {
+  const contentLength = Number(request.headers["content-length"] || 0);
+  if (contentLength > maxBytes) throw new HttpError(413, "Request body is too large.");
+
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of request) {
+    length += chunk.length;
+    if (length > maxBytes) throw new HttpError(413, "Request body is too large.");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function readJsonBody(request, maxBytes = 256 * 1024) {
+  const contentType = String(request.headers["content-type"] || "").split(";")[0].trim();
+  if (contentType !== "application/json") {
+    throw new HttpError(415, "Send a JSON request body.");
+  }
+
+  const buffer = await readRequestBuffer(request, maxBytes);
+  try {
+    return JSON.parse(buffer.toString("utf8"));
+  } catch {
+    throw new HttpError(400, "Invalid JSON request body.");
+  }
+}
+
+function validateUuid(value) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {
+    throw new HttpError(400, "Invalid record ID.");
+  }
+  return value;
+}
+
+function slugify(value) {
+  return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+function validSortOrder(value) {
+  return Number.isSafeInteger(value) && value >= 0 && value <= 100000;
+}
+
+function validateEventInput(body) {
+  if (!body || typeof body !== "object" || !body.event || typeof body.event !== "object") {
+    throw new HttpError(400, "Event details are required.");
+  }
+  const input = body.event;
+  const title = typeof input.title === "string" ? input.title.trim() : "";
+  const slug = typeof input.slug === "string" ? slugify(input.slug) : "";
+  const eventDate = input.event_date || null;
+  if (!title || title.length > 120 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    throw new HttpError(400, "Enter a valid event name and page slug.");
+  }
+  if (eventDate && (typeof eventDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(eventDate))) {
+    throw new HttpError(400, "Enter a valid event date.");
+  }
+  if (!validSortOrder(input.sort_order)) {
+    throw new HttpError(400, "Display order must be a non-negative whole number.");
+  }
+  for (const [field, limit] of [
+    ["tagline", 160],
+    ["summary", 4000],
+    ["write_up", 20000],
+    ["hotel_name", 160],
+    ["location", 160],
+    ["hotel_booking_url", 2048]
+  ]) {
+    if (typeof input[field] !== "string" || input[field].length > limit) {
+      throw new HttpError(400, `The ${field.replace("_", " ")} field is invalid.`);
+    }
+  }
+  if (input.hotel_booking_url) {
+    let hotelBookingUrl;
+    try {
+      hotelBookingUrl = new URL(input.hotel_booking_url);
+    } catch {
+      throw new HttpError(400, "The hotel booking link must be a valid HTTPS URL.");
+    }
+    if (hotelBookingUrl.protocol !== "https:") {
+      throw new HttpError(400, "The hotel booking link must use HTTPS.");
+    }
+  }
+  for (const field of ["is_featured", "is_published"]) {
+    if (typeof input[field] !== "boolean") throw new HttpError(400, "Event visibility fields are invalid.");
+  }
+  for (const field of ["image_url", "image_path"]) {
+    if (typeof input[field] !== "string" || input[field].length > 2048) {
+      throw new HttpError(400, "The event image reference is invalid.");
+    }
+  }
+
+  const packages = body.packages;
+  if (!Array.isArray(packages) || packages.length > 30) {
+    throw new HttpError(400, "Event packages are invalid.");
+  }
+  const normalizedPackages = packages.map((item, index) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw new HttpError(400, "Each package needs valid details.");
+    }
+    const name = typeof item.name === "string" ? item.name.trim() : "";
+    const packageSlug = slugify(name);
+    const description = typeof item.description === "string" ? item.description.trim() : "";
+    const inclusions = item.inclusions;
+    if (!name || name.length > 100 || !packageSlug || !Number.isSafeInteger(item.price) || item.price < 0) {
+      throw new HttpError(400, "Each package needs a name and a whole-number price.");
+    }
+    if (description.length > 180 || !Array.isArray(inclusions) || inclusions.length > 30
+      || inclusions.some((inclusion) => typeof inclusion !== "string" || inclusion.length > 300)) {
+      throw new HttpError(400, `Package "${name}" has invalid details.`);
+    }
+    return {
+      name,
+      slug: packageSlug,
+      price: item.price,
+      description,
+      inclusions,
+      sort_order: index + 1
+    };
+  });
+  if (new Set(normalizedPackages.map((item) => item.slug)).size !== normalizedPackages.length) {
+    throw new HttpError(400, "Package names must be unique within an event.");
+  }
+
+  return {
+    id: body.id ? validateUuid(String(body.id)) : null,
+    event: {
+      title,
+      slug,
+      tagline: input.tagline.trim(),
+      event_date: eventDate,
+      summary: input.summary.trim(),
+      write_up: input.write_up.trim(),
+      hotel_name: input.hotel_name.trim(),
+      location: input.location.trim(),
+      hotel_booking_url: input.hotel_booking_url.trim(),
+      image_url: input.image_url,
+      image_path: input.image_path,
+      is_featured: input.is_featured,
+      is_published: input.is_published,
+      sort_order: input.sort_order
+    },
+    packages: normalizedPackages
+  };
+}
+
+function supabaseHeaders(config, prefer) {
+  return {
+    apikey: config.serviceRoleKey,
+    Authorization: `Bearer ${config.serviceRoleKey}`,
+    ...(prefer ? { Prefer: prefer } : {})
+  };
+}
+
+async function supabaseRequest(config, resource, options = {}) {
+  const endpoint = new URL(`/rest/v1/${resource}`, config.supabaseUrl);
+  const headers = supabaseHeaders(config, options.prefer);
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: options.method || "GET",
+      headers,
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {})
+    });
+  } catch {
+    throw new HttpError(502, "Could not reach Supabase.");
+  }
+  const text = await response.text();
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new HttpError(502, "Supabase returned an invalid response.");
+    }
+  }
+  if (!response.ok) {
+    const message = data && typeof data.message === "string"
+      ? data.message.slice(0, 300)
+      : `Supabase request failed (${response.status}).`;
+    throw new HttpError(502, message);
+  }
+  return data;
+}
+
+function storageObjectUrl(config, objectPath) {
+  const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
+  return `${config.supabaseUrl}/storage/v1/object/sandra-site-media/${encodedPath}`;
+}
+
+function storagePublicUrl(config, objectPath) {
+  const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
+  return `${config.supabaseUrl}/storage/v1/object/public/sandra-site-media/${encodedPath}`;
+}
+
+async function uploadStorageObject(config, objectPath, contentType, buffer) {
+  let response;
+  try {
+    response = await fetch(storageObjectUrl(config, objectPath), {
+      method: "POST",
+      headers: {
+        ...supabaseHeaders(config),
+        "Content-Type": contentType,
+        "cache-control": "3600",
+        "x-upsert": "false"
+      },
+      body: buffer
+    });
+  } catch {
+    throw new HttpError(502, "Could not upload the image to Supabase.");
+  }
+  if (!response.ok) {
+    const message = await response.text();
+    console.error(`Supabase image upload failed (${response.status}): ${message.slice(0, 300)}`);
+    throw new HttpError(502, `Image upload failed (${response.status}).`);
+  }
+}
+
+async function deleteStorageObject(config, objectPath) {
+  let response;
+  try {
+    response = await fetch(`${config.supabaseUrl}/storage/v1/object/sandra-site-media`, {
+      method: "DELETE",
+      headers: {
+        ...supabaseHeaders(config),
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ prefixes: [objectPath] })
+    });
+  } catch {
+    throw new HttpError(502, "Could not remove the image from Supabase.");
+  }
+  if (!response.ok) {
+    const message = await response.text();
+    console.error(`Supabase image cleanup failed (${response.status}): ${message.slice(0, 300)}`);
+    throw new HttpError(502, `Image cleanup failed (${response.status}).`);
+  }
+}
+
+async function handleAdminApi(request, response, requestUrl) {
+  const { pathname, searchParams } = requestUrl;
+
+  if (pathname === "/api/admin/session" && request.method === "GET") {
+    const config = getAdminConfig();
+    sendJson(response, 200, {
+      configured: config.configured,
+      authenticated: config.configured && Boolean(getSession(request))
+    });
+    return;
+  }
+
+  if (pathname === "/api/admin/login" && request.method === "POST") {
+    if (!isSameOrigin(request)) throw new HttpError(403, "This sign-in request was rejected.");
+    const config = getAdminConfig();
+    if (!config.configured) throw new HttpError(503, "Admin login is not configured in Railway.");
+
+    const { key, state } = getLoginAttemptState(request);
+    if (state.count >= maxLoginAttempts) {
+      const retryAfter = Math.max(1, Math.ceil((state.expiresAt - Date.now()) / 1000));
+      throw new HttpError(429, `Too many sign-in attempts. Try again in ${retryAfter} seconds.`);
+    }
+
+    const body = await readJsonBody(request, 4096);
+    const username = typeof body.username === "string" ? body.username : "";
+    const password = typeof body.password === "string" ? body.password : "";
+    const usernameMatches = timingSafeEqualStrings(username, config.username);
+    const passwordMatches = timingSafeEqualStrings(password, config.password);
+    const validLogin = usernameMatches && passwordMatches;
+    if (!validLogin) {
+      state.count += 1;
+      throw new HttpError(401, "Invalid username or password.");
+    }
+
+    loginAttempts.delete(key);
+    const now = Date.now();
+    for (const [token, session] of sessions) {
+      if (session.expiresAt <= now) sessions.delete(token);
+    }
+    const token = crypto.randomBytes(32).toString("base64url");
+    sessions.set(token, { expiresAt: now + sessionLifetimeMs });
+    setSessionCookie(request, response, token, Math.floor(sessionLifetimeMs / 1000));
+    sendJson(response, 200, { authenticated: true });
+    return;
+  }
+
+  if (pathname === "/api/admin/logout" && request.method === "POST") {
+    if (!isSameOrigin(request)) throw new HttpError(403, "This sign-out request was rejected.");
+    const session = getSession(request);
+    if (session) sessions.delete(session.token);
+    setSessionCookie(request, response, "", 0);
+    sendJson(response, 200, { authenticated: false });
+    return;
+  }
+
+  const session = getSession(request);
+  if (!session) throw new HttpError(401, "Please sign in to manage site content.");
+  if (request.method !== "GET" && !isSameOrigin(request)) {
+    throw new HttpError(403, "This content update was rejected.");
+  }
+  const config = getAdminConfig();
+  if (!config.configured) throw new HttpError(503, "Admin service is not configured in Railway.");
+
+  if (pathname === "/api/admin/events" && request.method === "GET") {
+    const query = new URLSearchParams({
+      select: "*",
+      order: "sort_order.asc,created_at.asc"
+    });
+    const events = await supabaseRequest(config, `events?${query}`);
+    sendJson(response, 200, events || []);
+    return;
+  }
+
+  const eventMatch = pathname.match(/^\/api\/admin\/events\/([^/]+)$/);
+  if (eventMatch && request.method === "GET") {
+    const eventId = validateUuid(eventMatch[1]);
+    const eventQuery = new URLSearchParams({ id: `eq.${eventId}`, select: "*", limit: "1" });
+    const events = await supabaseRequest(config, `events?${eventQuery}`);
+    if (!events || !events.length) throw new HttpError(404, "Event not found.");
+    const packageQuery = new URLSearchParams({
+      event_id: `eq.${eventId}`,
+      is_active: "eq.true",
+      select: "*",
+      order: "sort_order.asc"
+    });
+    const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
+    sendJson(response, 200, { event: events[0], packages: packages || [] });
+    return;
+  }
+
+  if (pathname === "/api/admin/events" && request.method === "POST") {
+    const input = validateEventInput(await readJsonBody(request));
+    const eventQuery = new URLSearchParams({ select: "*" });
+    if (input.id) eventQuery.set("id", `eq.${input.id}`);
+    const savedEvents = await supabaseRequest(
+      config,
+      `events?${eventQuery}`,
+      {
+        method: input.id ? "PATCH" : "POST",
+        body: input.event,
+        prefer: "return=representation"
+      }
+    );
+    if (!savedEvents || !savedEvents.length) throw new HttpError(404, "Event not found.");
+    const savedEvent = savedEvents[0];
+
+    if (input.packages.length) {
+      const packageRows = input.packages.map((item) => ({
+        ...item,
+        event_id: savedEvent.id,
+        is_active: true
+      }));
+      const upsertQuery = new URLSearchParams({ on_conflict: "event_id,slug" });
+      await supabaseRequest(config, `event_packages?${upsertQuery}`, {
+        method: "POST",
+        body: packageRows,
+        prefer: "resolution=merge-duplicates,return=minimal"
+      });
+    }
+    const obsoletePackages = new URLSearchParams({ event_id: `eq.${savedEvent.id}` });
+    if (input.packages.length) {
+      obsoletePackages.set(
+        "slug",
+        `not.in.(${input.packages.map((item) => item.slug).join(",")})`
+      );
+    }
+    await supabaseRequest(config, `event_packages?${obsoletePackages}`, {
+      method: "PATCH",
+      body: { is_active: false },
+      prefer: "return=minimal"
+    });
+    sendJson(response, 200, { event: savedEvent });
+    return;
+  }
+
+  if (pathname === "/api/admin/gallery" && request.method === "GET") {
+    const query = new URLSearchParams({
+      select: "*",
+      order: "sort_order.asc,created_at.desc"
+    });
+    const images = await supabaseRequest(config, `gallery_images?${query}`);
+    sendJson(response, 200, images || []);
+    return;
+  }
+
+  if (pathname === "/api/admin/gallery" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const caption = typeof body.caption === "string" ? body.caption.trim() : "";
+    const altText = typeof body.alt_text === "string" ? body.alt_text.trim() : "";
+    const imagePath = typeof body.image_path === "string" ? body.image_path : "";
+    if (!caption || caption.length > 160 || !altText || altText.length > 240) {
+      throw new HttpError(400, "Enter a caption and accessibility description.");
+    }
+    if (!/^gallery\/[a-f0-9-]+\.(jpg|png|webp|gif)$/i.test(imagePath)
+      || body.image_url !== storagePublicUrl(config, imagePath)) {
+      throw new HttpError(400, "Upload a valid gallery image before saving.");
+    }
+    if (body.event_id && !/^[0-9a-f-]{36}$/i.test(body.event_id)) {
+      throw new HttpError(400, "Choose a valid event.");
+    }
+    if (!validSortOrder(body.sort_order) || typeof body.is_published !== "boolean") {
+      throw new HttpError(400, "Gallery visibility or display order is invalid.");
+    }
+    const query = new URLSearchParams({ select: "*" });
+    const rows = await supabaseRequest(config, `gallery_images?${query}`, {
+      method: "POST",
+      body: {
+        caption,
+        alt_text: altText,
+        event_id: body.event_id || null,
+        sort_order: body.sort_order,
+        is_published: body.is_published,
+        image_url: body.image_url,
+        image_path: imagePath
+      },
+      prefer: "return=representation"
+    });
+    sendJson(response, 201, rows && rows[0]);
+    return;
+  }
+
+  const galleryMatch = pathname.match(/^\/api\/admin\/gallery\/([^/]+)$/);
+  if (galleryMatch && request.method === "PATCH") {
+    const imageId = validateUuid(galleryMatch[1]);
+    const body = await readJsonBody(request);
+    if (typeof body.is_published !== "boolean") {
+      throw new HttpError(400, "Gallery visibility is invalid.");
+    }
+    const query = new URLSearchParams({ id: `eq.${imageId}` });
+    await supabaseRequest(config, `gallery_images?${query}`, {
+      method: "PATCH",
+      body: { is_published: body.is_published },
+      prefer: "return=minimal"
+    });
+    sendJson(response, 200, { updated: true });
+    return;
+  }
+
+  if (galleryMatch && request.method === "DELETE") {
+    const imageId = validateUuid(galleryMatch[1]);
+    const query = new URLSearchParams({ id: `eq.${imageId}`, select: "image_path", limit: "1" });
+    const images = await supabaseRequest(config, `gallery_images?${query}`);
+    if (!images || !images.length) throw new HttpError(404, "Gallery image not found.");
+    const deleteQuery = new URLSearchParams({ id: `eq.${imageId}` });
+    await supabaseRequest(config, `gallery_images?${deleteQuery}`, {
+      method: "DELETE",
+      prefer: "return=minimal"
+    });
+    let cleanupError = "";
+    if (images[0].image_path) {
+      if (!/^gallery\/[a-f0-9-]{36}\.(jpg|png|webp|gif)$/i.test(images[0].image_path)) {
+        cleanupError = "The stored image path is invalid; the file was not removed.";
+      } else {
+        try {
+          await deleteStorageObject(config, images[0].image_path);
+        } catch (error) {
+          cleanupError = error.message;
+        }
+      }
+    }
+    sendJson(response, 200, { deleted: true, cleanupError });
+    return;
+  }
+
+  if (pathname === "/api/admin/upload" && request.method === "POST") {
+    const folder = searchParams.get("folder");
+    if (folder !== "events" && folder !== "gallery") {
+      throw new HttpError(400, "Choose a valid image destination.");
+    }
+    const contentType = String(request.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    const extensions = {
+      "image/gif": "gif",
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp"
+    };
+    if (!extensions[contentType]) throw new HttpError(415, "Choose a JPEG, PNG, WebP or GIF image.");
+    const buffer = await readRequestBuffer(request, maxUploadBytes);
+    if (!buffer.length) throw new HttpError(400, "The image file is empty.");
+    const objectPath = `${folder}/${crypto.randomUUID()}.${extensions[contentType]}`;
+    await uploadStorageObject(config, objectPath, contentType, buffer);
+    sendJson(response, 201, {
+      image_path: objectPath,
+      image_url: storagePublicUrl(config, objectPath)
+    });
+    return;
+  }
+
+  throw new HttpError(404, "Admin endpoint not found.");
+}
+
+async function handleRequest(request, response) {
+  let requestUrl;
+  try {
+    requestUrl = new URL(request.url, "http://localhost");
+  } catch {
+    sendText(response, 400, "Invalid request path");
+    return;
+  }
+
+  if (requestUrl.pathname.startsWith("/api/admin/")) {
+    try {
+      await handleAdminApi(request, response, requestUrl);
+    } catch (error) {
+      const status = error instanceof HttpError ? error.status : 502;
+      if (!(error instanceof HttpError)) {
+        console.error(`Admin request failed: ${error.message}`);
+      }
+      if (!response.headersSent) {
+        sendJson(response, status, { error: error.message || "Admin request failed." });
+      } else {
+        response.destroy();
+      }
+    }
+    return;
+  }
+
   if (request.method !== "GET" && request.method !== "HEAD") {
     response.setHeader("Allow", "GET, HEAD");
     sendText(response, 405, "Method not allowed");
@@ -60,12 +706,11 @@ const server = http.createServer((request, response) => {
 
   let pathname;
   try {
-    pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    pathname = decodeURIComponent(requestUrl.pathname);
   } catch {
     sendText(response, 400, "Invalid request path");
     return;
   }
-
   if (pathname === "/supabase-config.js") {
     serveSupabaseConfig(response);
     return;
@@ -102,7 +747,9 @@ const server = http.createServer((request, response) => {
     }
 
     response.writeHead(200, {
-      "Cache-Control": path.extname(filePath) === ".html" ? "no-cache" : "public, max-age=3600",
+      "Cache-Control": [".html", ".css", ".js"].includes(path.extname(filePath).toLowerCase())
+        ? "no-cache"
+        : "public, max-age=3600",
       "Content-Length": stats.size,
       "Content-Type": mimeTypes[path.extname(filePath).toLowerCase()] || "application/octet-stream",
       "X-Content-Type-Options": "nosniff"
@@ -120,14 +767,22 @@ const server = http.createServer((request, response) => {
     });
     stream.pipe(response);
   });
-});
-
-const port = Number(process.env.PORT || 3000);
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  console.error("PORT must be a valid TCP port.");
-  process.exitCode = 1;
-} else {
-  server.listen(port, "0.0.0.0", () => {
-    console.log(`Sandra's House of Sin is listening on port ${port}.`);
-  });
 }
+
+function createServer() {
+  return http.createServer(handleRequest);
+}
+
+if (require.main === module) {
+  const port = Number(process.env.PORT || 3000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error("PORT must be a valid TCP port.");
+    process.exitCode = 1;
+  } else {
+    createServer().listen(port, "0.0.0.0", () => {
+      console.log(`Sandra's House of Sin is listening on port ${port}.`);
+    });
+  }
+}
+
+module.exports = { createServer };

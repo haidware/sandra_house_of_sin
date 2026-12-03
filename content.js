@@ -6,6 +6,14 @@
   const bookingUrl = (event, item) =>
     `booking.html?event=${encodeURIComponent(event.slug)}#package-${encodeURIComponent(item.slug)}`;
   const imageUrl = (url) => url || "assets/a-night-with-sandra-poster.png";
+  const safeHotelUrl = (value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" ? url.href : "";
+    } catch {
+      return "";
+    }
+  };
   const dateLabel = (value) => value
     ? new Date(`${value}T00:00:00`).toLocaleDateString("en-NG", { dateStyle: "long" })
     : "";
@@ -55,115 +63,30 @@
     return image;
   }
 
-  function createFeatureSlide(event, index) {
-    const slide = element("article", `container home-feature-layout${index === 0 ? " is-active" : ""}`);
-    slide.dataset.featureSlide = String(index);
-    slide.setAttribute("aria-hidden", String(index !== 0));
-    const copy = element("div", "home-feature-copy");
-    const eyebrow = element("p", "eyebrow");
-    eyebrow.append(element("span"), document.createTextNode(event.is_featured ? " FEATURED EVENT " : " UPCOMING EVENT "), element("span"));
-    const overline = element("p", "feature-overline", event.tagline || "SANDRA'S HOUSE OF SIN");
-    const title = element("h1");
-    title.textContent = event.title;
-    const summary = element("p", "hero-copy", event.summary);
-    const flow = element("ol", "feature-flow");
-    const eventDate = dateLabel(event.event_date);
-    [
-      eventDate || "Event details",
-      event.hotel_name || "Hotel information",
-      "Packages available"
-    ].forEach((label, itemIndex) => {
-      const item = element("li");
-      item.append(element("span", "", `0${itemIndex + 1}`), document.createTextNode(` ${label}`));
-      flow.append(item);
-    });
-
-    const actions = element("div", "hero-actions");
-    const detailsLink = element("a", "button button-gold", "View more →");
-    detailsLink.href = eventUrl(event);
-    const bookLink = element("a", "button button-outline", "Book this event ↗");
-    bookLink.href = eventUrl(event) + "#event-packages";
-    actions.append(detailsLink, bookLink);
-    copy.append(eyebrow, overline, title, summary, flow, actions);
-
-    const posterLink = element("a", "feature-poster");
-    posterLink.href = eventUrl(event);
-    posterLink.setAttribute("aria-label", `View ${event.title} event details`);
-    posterLink.append(createEventImage(event));
-    slide.append(copy, posterLink);
-    return slide;
-  }
-
-  function renderFeatureControls(events) {
-    const controls = document.querySelector(".feature-controls");
-    if (!controls) return;
-    const previous = element("button", "feature-arrow", "←");
-    previous.type = "button";
-    previous.dataset.featureStep = "-1";
-    previous.setAttribute("aria-label", "Previous event");
-
-    const pagination = element("div", "feature-pagination");
-    const dots = events.map((event, index) => {
-      const dot = element("button", index === 0 ? "active" : "");
-      dot.type = "button";
-      dot.dataset.featureGoto = String(index);
-      dot.setAttribute("aria-label", `Show ${event.title}`);
-      dot.setAttribute("aria-pressed", String(index === 0));
-      return dot;
-    });
-    dots.forEach((dot) => pagination.append(dot));
-    pagination.append(element("small", "", `01 / ${String(events.length).padStart(2, "0")}`));
-
-    const next = element("button", "feature-arrow", "→");
-    next.type = "button";
-    next.dataset.featureStep = "1";
-    next.setAttribute("aria-label", "Next event");
-    controls.replaceChildren(previous, pagination, next);
-
-    let activeIndex = 0;
-    const show = (nextIndex) => {
-      activeIndex = (nextIndex + events.length) % events.length;
-      document.querySelectorAll(".feature-slides [data-feature-slide]").forEach((slide, index) => {
-        slide.classList.toggle("is-active", index === activeIndex);
-        slide.setAttribute("aria-hidden", String(index !== activeIndex));
-      });
-      dots.forEach((dot, index) => {
-        dot.classList.toggle("active", index === activeIndex);
-        dot.setAttribute("aria-pressed", String(index === activeIndex));
-      });
-      pagination.querySelector("small").textContent =
-        `${String(activeIndex + 1).padStart(2, "0")} / ${String(events.length).padStart(2, "0")}`;
-    };
-    previous.addEventListener("click", () => show(activeIndex - 1));
-    next.addEventListener("click", () => show(activeIndex + 1));
-    dots.forEach((dot, index) => dot.addEventListener("click", () => show(index)));
-  }
-
   function renderHome(events) {
-    const slides = document.querySelector(".feature-slides");
-    if (slides) {
-      slides.replaceChildren(...events.map(createFeatureSlide));
-      renderFeatureControls(events);
-    }
+    const calendar = document.querySelector("#party-calendar tbody");
+    if (!calendar) return;
+    const datedEvents = events.filter((event) => event.event_date);
+    calendar.replaceChildren(...datedEvents.map((event) => {
+      const row = element("tr");
+      const nameCell = element("td");
+      const nameLink = element("a", "", event.title);
+      nameLink.href = eventUrl(event);
+      nameCell.append(nameLink);
 
-    const eventSlider = document.querySelector(".home-event-slider");
-    if (!eventSlider) return;
-    const cards = events.map((event, index) => {
-      const card = element("article", "home-event-card");
-      const imageLink = element("a", "home-event-image");
-      imageLink.href = eventUrl(event);
-      imageLink.append(createEventImage(event));
-      imageLink.append(element("span", "", index === 0 ? "FEATURED EVENT" : `UPCOMING EVENT · ${String(index + 1).padStart(2, "0")}`));
-      const copy = element("div");
-      copy.append(element("p", "", event.tagline || "SANDRA'S HOUSE OF SIN"));
-      copy.append(element("h3", "", event.title));
-      const detailLink = element("a", "", "View event →");
-      detailLink.href = eventUrl(event);
-      copy.append(detailLink);
-      card.append(imageLink, copy);
-      return card;
-    });
-    eventSlider.replaceChildren(...cards);
+      const dateCell = element("td");
+      const date = element("time", "", dateLabel(event.event_date));
+      date.dateTime = event.event_date;
+      dateCell.append(date);
+
+      const locationCell = element("td", "", event.location || event.hotel_name || "Undisclosed");
+      const actionCell = element("td");
+      const detailsLink = element("a", "calendar-view-link", "View event →");
+      detailsLink.href = eventUrl(event);
+      actionCell.append(detailsLink);
+      row.append(nameCell, dateCell, locationCell, actionCell);
+      return row;
+    }));
   }
 
   function renderEventsList(events) {
@@ -178,13 +101,30 @@
       const summary = element("p", "", event.summary);
       const eventDate = dateLabel(event.event_date);
       if (eventDate) summary.append(document.createTextNode(` ${eventDate}.`));
+      const eventLocation = event.location || event.hotel_name;
+      if (eventLocation) {
+        summary.append(document.createElement("br"));
+        summary.append(document.createTextNode(`Location: ${eventLocation}`));
+      }
       copy.append(summary);
       const actions = element("div", "event-actions");
       const detailsLink = element("a", "button button-gold", "View more");
       detailsLink.href = eventUrl(event);
-      const bookLink = element("a", "button button-outline", "Book now");
-      bookLink.href = eventUrl(event) + "#event-packages";
-      actions.append(detailsLink, bookLink);
+      actions.append(detailsLink);
+      if (event.slug.startsWith("strippers-night-with-sandra")) {
+        const hotelUrl = safeHotelUrl(event.hotel_booking_url);
+        if (hotelUrl) {
+          const hotelLink = element("a", "button button-outline", "Book hotel");
+          hotelLink.href = hotelUrl;
+          hotelLink.target = "_blank";
+          hotelLink.rel = "noopener noreferrer";
+          actions.append(hotelLink);
+        }
+      } else {
+        const bookLink = element("a", "button button-outline", "Book now");
+        bookLink.href = eventUrl(event) + "#event-packages";
+        actions.append(bookLink);
+      }
       copy.append(actions);
       row.append(image, copy);
       return row;
@@ -253,6 +193,7 @@
       ? await getEvent(requestedSlug)
       : defaultEvent;
     if (!event) return;
+    document.title = `${event.title} | Sandra's House of Sin`;
 
     const packages = await getEventPackages(event.id);
     if (!packages) return;
@@ -265,8 +206,37 @@
       }
       const heading = hero.querySelector("h1");
       if (heading) heading.textContent = event.title;
-      const summary = hero.querySelector(".event-detail-overlay > p:not(.kicker)");
+      const summary = hero.querySelector("#event-summary");
       if (summary) summary.textContent = event.summary;
+      const meta = hero.querySelector("#event-date-location");
+      if (meta) {
+        const eventDate = dateLabel(event.event_date);
+        const location = event.location || event.hotel_name || "Location to be announced";
+        meta.textContent = [eventDate, location].filter(Boolean).join(" · ");
+      }
+      const hotelLink = hero.querySelector("#hotel-booking-link");
+      if (hotelLink) {
+        const hotelUrl = safeHotelUrl(event.hotel_booking_url);
+        if (hotelUrl) {
+          hotelLink.href = hotelUrl;
+          hotelLink.hidden = false;
+        } else {
+          hotelLink.hidden = true;
+          hotelLink.removeAttribute("href");
+        }
+      }
+      if (event.slug.startsWith("strippers-night-with-sandra")) {
+        const navCta = document.querySelector(".nav-cta");
+        const hotelUrl = safeHotelUrl(event.hotel_booking_url);
+        if (navCta) {
+          navCta.href = hotelUrl || "#event-flow";
+          navCta.textContent = hotelUrl ? "Book hotel ↗" : "Event details ↓";
+          if (hotelUrl) {
+            navCta.target = "_blank";
+            navCta.rel = "noopener noreferrer";
+          }
+        }
+      }
     }
 
     const flow = document.querySelector(".flow-cards");
@@ -278,17 +248,27 @@
     }
 
     const hotelList = document.querySelector(".includes-grid article:nth-child(2) ul");
-    if (hotelList && event.hotel_name) {
-      const hotelItem = hotelList.children[1];
-      if (hotelItem) hotelItem.textContent = `Hotel accommodation: ${event.hotel_name}`;
+    if (hotelList) {
+      const locationItem = hotelList.children[1];
+      if (locationItem) locationItem.textContent = `Event location: ${event.location || "Undisclosed"}`;
+      const hotelItem = hotelList.children[2];
+      if (hotelItem) hotelItem.textContent = event.hotel_name
+        ? `Hotel: ${event.hotel_name}`
+        : "Hotel details are shared with confirmed guests";
     }
 
     if (hero && pagePackages) renderPackageCards(pagePackages, event, packages);
     if (!hero && pagePackages) renderPackageCards(pagePackages, event, packages);
+    if (hero && pagePackages && event.slug.startsWith("strippers-night-with-sandra")) {
+      const packageSection = document.querySelector("#event-packages");
+      if (packageSection) packageSection.hidden = true;
+    }
 
     const partnerNote = document.querySelector(".partner-note");
-    if (partnerNote && event.hotel_name) {
-      partnerNote.textContent = `Hotel accommodation: ${event.hotel_name}`;
+    if (partnerNote) {
+      partnerNote.textContent = event.hotel_name
+        ? `Hotel: ${event.hotel_name}${safeHotelUrl(event.hotel_booking_url) ? " · Use the hotel booking link above to reserve your stay." : ""}`
+        : "For undisclosed venues, location details are shared with confirmed guests.";
     }
   }
 

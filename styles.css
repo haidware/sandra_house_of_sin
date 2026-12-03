@@ -10,6 +10,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { scroll-behavior: smooth; }
 body {
   margin: 0;
@@ -567,4 +568,105 @@ body.inner-page { background: #090a0d; color: #f4f1e8; }
   .flow-cards article { min-height: 0; }
   .flow-cards article > span { margin-bottom: 18px; }
   .gallery-grid > *, .gallery-grid img { min-height: 250px; height: 250px; }
+}
+
+.brand-intro {
+  color: #f4f1e8;
+  background: #101114;
+  padding-top: 104px;
+}
+.brand-intro-heading { text-align: center; }
+.brand-intro-heading .kicker { color: #d3b56f; }
+.brand-intro-heading h1 {
+  margin: 0 0 42px;
+  font: 400 clamp(48px, 7vw, 88px)/.96 "Italiana", serif;
+}
+.brand-intro-heading h1 em, .brand-intro-copy h2 em { color: #d3b56f; }
+.brand-intro-image {
+  position: relative;
+  height: clamp(280px, 46vw, 560px);
+  margin: 0;
+  overflow: hidden;
+  background: #1b1114;
+  border: 1px solid rgba(211,181,111,.32);
+}
+.brand-intro-image::after {
+  position: absolute;
+  inset: 45% 0 0;
+  content: "";
+  background: linear-gradient(0deg, rgba(0,0,0,.78), transparent);
+}
+.brand-intro-image img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+.brand-intro-image figcaption {
+  position: absolute;
+  z-index: 1;
+  left: 28px;
+  bottom: 24px;
+  color: #fff;
+  font-size: 12px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.brand-intro-copy {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  gap: 60px;
+  align-items: start;
+  padding: 82px 0 52px;
+}
+.brand-intro-copy .kicker { color: #d3b56f; }
+.brand-intro-copy h2 { margin: 0; font: 400 clamp(38px, 4vw, 56px)/1 "Italiana", serif; }
+.brand-intro-description { color: rgba(255,255,255,.82); font-size: 16px; line-height: 1.9; }
+.brand-intro-description p { margin: 0 0 18px; }
+.brand-expectations { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; padding: 20px 0 12px; }
+.brand-expectations article { padding: 26px 0; border-top: 1px solid rgba(211,181,111,.5); }
+.brand-expectations article > span { color: #d3b56f; font: 24px "Italiana", serif; }
+.brand-expectations h3 { margin: 16px 0 8px; font: 26px "Italiana", serif; }
+.brand-expectations p { max-width: 340px; margin: 0; color: rgba(255,255,255,.7); font-size: 14px; line-height: 1.75; }
+.home-events { padding-top: 94px; }
+.home-events .home-section-heading h2 { font: 400 clamp(46px, 5vw, 68px)/.96 "Italiana", serif; }
+.party-calendar-wrap { overflow-x: auto; border: 1px solid rgba(255,255,255,.14); background: #121317; }
+.party-calendar { width: 100%; border-collapse: collapse; text-align: left; }
+.party-calendar th {
+  padding: 18px 22px;
+  color: #d3b56f;
+  border-bottom: 1px solid rgba(211,181,111,.42);
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.party-calendar th:last-child { position: relative; width: 1px; min-width: 1px; padding: 0; }
+.party-calendar td { padding: 20px 22px; color: rgba(255,255,255,.76); border-bottom: 1px solid rgba(255,255,255,.09); font-size: 14px; }
+.party-calendar tbody tr:last-child td { border-bottom: 0; }
+.party-calendar tbody tr:hover { background: rgba(190,24,40,.12); }
+.party-calendar td:first-child { min-width: 260px; color: #fff; font-weight: 700; }
+.party-calendar td:nth-child(2) { min-width: 180px; white-space: nowrap; }
+.party-calendar td:nth-child(3) { min-width: 150px; }
+.calendar-view-link { color: #e2c47f; white-space: nowrap; }
+.calendar-note { margin: 16px 0 0; color: rgba(255,255,255,.6); font-size: 13px; }
+.event-detail-summary { max-width: 620px; line-height: 1.8; }
+#hotel-booking-link { margin-left: 10px; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 700px) {
+  .brand-intro { padding-top: 78px; }
+  .brand-intro-heading h1 { margin-bottom: 30px; }
+  .brand-intro-image { height: 330px; }
+  .brand-intro-image figcaption { left: 16px; bottom: 16px; font-size: 10px; }
+  .brand-intro-copy { grid-template-columns: 1fr; gap: 20px; padding: 58px 0 28px; }
+  .brand-expectations { grid-template-columns: 1fr; gap: 0; }
+  .brand-expectations article { padding: 22px 0; }
+  .home-events { padding-top: 68px; }
+  .party-calendar { min-width: 680px; }
+  #hotel-booking-link { margin: 10px 0 0; }
 }

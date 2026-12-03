@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20261204">
   <link rel="stylesheet" href="admin.css">
 </head>
 <body class="inner-page admin-page">
@@ -30,18 +30,14 @@
     <p class="admin-notice" id="admin-notice" role="status" aria-live="polite"></p>
 
     <section class="admin-setup" id="admin-setup" hidden>
-      <h2>One-time Supabase setup</h2>
-      <p>Set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in your Railway service's Variables tab, then redeploy. Run <code>supabase/migrations/20261203000000_site_content_admin.sql</code> in your Supabase SQL Editor.</p>
-      <p>To grant your first administrator access: create that person under Supabase Authentication → Users, then run this in the SQL Editor with their email:</p>
-      <pre><code>insert into public.site_admins (user_id)
-select id from auth.users where email = 'YOUR_ADMIN_EMAIL'
-on conflict do nothing;</code></pre>
-      <p>Admin sign-in uses Supabase Auth. This site does not need a service-role key or a Railway-stored admin password.</p>
+      <h2>Admin setup required</h2>
+      <p>Set <code>VITE_SUPABASE_URL</code>, <code>VITE_SUPABASE_ANON_KEY</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>, <code>SUPER_USER_NAME</code> and <code>SUPER_USER_PASS_KEY</code> in your Railway service's Variables tab, then redeploy.</p>
+      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run <code>supabase/migrations/20261203000000_site_content_admin.sql</code> first, then <code>supabase/migrations/20261204000000_event_calendar_redesign.sql</code> to create the content tables, event calendar fields and media bucket.</p>
     </section>
 
     <form class="admin-login" id="login-form" hidden>
       <h2>Admin sign in</h2>
-      <label>Email address<input name="email" type="email" autocomplete="username" required></label>
+      <label>Username<input name="username" type="text" autocomplete="username" required></label>
       <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
       <button class="button button-gold" type="submit">Sign in</button>
     </form>
@@ -73,7 +69,9 @@ on conflict do nothing;</code></pre>
               <label>Page slug<input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" title="Use lowercase letters, numbers and hyphens"></label>
               <label class="field-wide">Tagline<input name="tagline" maxlength="160" placeholder="Adults only · Live show"></label>
               <label>Event date<input name="event_date" type="date"></label>
-              <label>Hotel / accommodation name<input name="hotel_name" maxlength="160" placeholder="Enter the partner hotel"></label>
+              <label>Event location<input name="location" maxlength="160" placeholder="Undisclosed"></label>
+              <label>Hotel name<input name="hotel_name" maxlength="160" placeholder="Enter the partner hotel"></label>
+              <label class="field-wide">Hotel booking URL<input name="hotel_booking_url" type="url" maxlength="2048" placeholder="https://..."></label>
               <label class="field-wide">Short description<textarea name="summary" rows="3" required></textarea></label>
               <label class="field-wide">Full event write-up<textarea name="write_up" rows="8" placeholder="Write the event details. Separate paragraphs with a blank line."></textarea></label>
               <label>Display order<input name="sort_order" type="number" min="0" step="1" value="0"></label>
@@ -111,9 +109,6 @@ on conflict do nothing;</code></pre>
       </section>
     </section>
   </main>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-config.js"></script>
-  <script src="supabase-client.js"></script>
   <script src="admin.js"></script>
 </body>
 </html>

@@ -61,13 +61,13 @@ if (featureSlides.length > 0) {
   });
 }
 
-const packageRadios = document.querySelectorAll('input[name="package"]');
 const summaryPackage = document.querySelector("#summary-package");
 const summaryTotal = document.querySelector("#summary-total");
 const summaryCheckoutTotal = document.querySelector("#summary-checkout-total");
 const payButton = document.querySelector("#pay-button");
 
 function updateSummary() {
+  const packageRadios = document.querySelectorAll('input[name="package"]');
   if (!packageRadios.length) return;
   const selected = document.querySelector('input[name="package"]:checked');
   if (!selected) return;
@@ -78,18 +78,28 @@ function updateSummary() {
   if (payButton) payButton.firstChild.textContent = `Pay ₦${price.toLocaleString("en-NG")} with Paystack `;
 }
 
-packageRadios.forEach((radio) => radio.addEventListener("change", updateSummary));
+document.addEventListener("change", (event) => {
+  if (event.target.matches('input[name="package"]')) updateSummary();
+});
+
+window.updateBookingSummary = updateSummary;
+window.selectBookingPackage = (slug) => {
+  const packageRadios = Array.from(document.querySelectorAll('input[name="package"]'));
+  const matchingPackage = packageRadios.find((radio) =>
+    radio.dataset.packageSlug === slug || radio.value.toLowerCase() === slug.toLowerCase()
+  );
+  if (matchingPackage) {
+    matchingPackage.checked = true;
+    updateSummary();
+  }
+};
+
 const packageFromQuery = new URLSearchParams(window.location.search).get("package");
-const packageFromHash = window.location.hash === "#package-premium"
-  ? "Premium"
-  : window.location.hash === "#package-standard"
-    ? "Standard"
-    : null;
+const packageFromHash = window.location.hash.startsWith("#package-")
+  ? window.location.hash.slice("#package-".length)
+  : null;
 const requestedPackage = packageFromQuery || packageFromHash;
-if (requestedPackage) {
-  const matchingPackage = Array.from(packageRadios).find((radio) => radio.value === requestedPackage);
-  if (matchingPackage) matchingPackage.checked = true;
-}
+if (requestedPackage) window.selectBookingPackage(requestedPackage);
 updateSummary();
 
 const bookingForm = document.querySelector("#booking-form");

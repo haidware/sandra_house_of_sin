@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080707">
+  <title>Site Admin | Sandra's House of Sin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body class="inner-page admin-page">
+  <header class="nav-wrap">
+    <nav class="nav" aria-label="Admin navigation">
+      <a class="brand" href="index.html"><img class="brand-logo" src="assets/sandras-house-of-sin-logo.png" alt="Sandra's House of Sin"></a>
+      <a class="nav-cta" href="index.html">View website ↗</a>
+    </nav>
+  </header>
+  <main class="admin-main">
+    <section class="admin-heading">
+      <div>
+        <p class="kicker">SITE MANAGEMENT</p>
+        <h1>Content <em>admin</em></h1>
+      </div>
+      <button class="button button-outline" id="sign-out" type="button" hidden>Sign out</button>
+    </section>
+
+    <p class="admin-notice" id="admin-notice" role="status" aria-live="polite"></p>
+
+    <section class="admin-setup" id="admin-setup" hidden>
+      <h2>One-time Supabase setup</h2>
+      <p>Set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in your Railway service's Variables tab, then redeploy. Run <code>supabase/migrations/20261203000000_site_content_admin.sql</code> in your Supabase SQL Editor.</p>
+      <p>To grant your first administrator access: create that person under Supabase Authentication → Users, then run this in the SQL Editor with their email:</p>
+      <pre><code>insert into public.site_admins (user_id)
+select id from auth.users where email = 'YOUR_ADMIN_EMAIL'
+on conflict do nothing;</code></pre>
+      <p>Admin sign-in uses Supabase Auth. This site does not need a service-role key or a Railway-stored admin password.</p>
+    </section>
+
+    <form class="admin-login" id="login-form" hidden>
+      <h2>Admin sign in</h2>
+      <label>Email address<input name="email" type="email" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="button button-gold" type="submit">Sign in</button>
+    </form>
+
+    <section id="admin-workspace" hidden>
+      <div class="admin-tabs" role="tablist" aria-label="Manage website content">
+        <button class="is-active" type="button" role="tab" aria-selected="true" data-admin-tab="events">Events & packages</button>
+        <button type="button" role="tab" aria-selected="false" data-admin-tab="gallery">Gallery</button>
+      </div>
+
+      <section class="admin-panel is-active" data-admin-panel="events">
+        <div class="admin-content-grid">
+          <aside class="admin-list-panel">
+            <div class="admin-list-heading">
+              <h2>Events</h2>
+              <button class="button button-gold" id="new-event" type="button">Add event +</button>
+            </div>
+            <div class="admin-record-list" id="event-list"></div>
+          </aside>
+
+          <form class="admin-form" id="event-form">
+            <input name="id" type="hidden">
+            <div class="admin-form-heading">
+              <div><p class="kicker">EVENT DETAILS</p><h2 id="event-form-title">Add an event</h2></div>
+              <button class="button button-gold" type="submit">Save event</button>
+            </div>
+            <div class="admin-fields">
+              <label>Event name<input name="title" required maxlength="120"></label>
+              <label>Page slug<input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" title="Use lowercase letters, numbers and hyphens"></label>
+              <label class="field-wide">Tagline<input name="tagline" maxlength="160" placeholder="Adults only · Live show"></label>
+              <label>Event date<input name="event_date" type="date"></label>
+              <label>Hotel / accommodation name<input name="hotel_name" maxlength="160" placeholder="Enter the partner hotel"></label>
+              <label class="field-wide">Short description<textarea name="summary" rows="3" required></textarea></label>
+              <label class="field-wide">Full event write-up<textarea name="write_up" rows="8" placeholder="Write the event details. Separate paragraphs with a blank line."></textarea></label>
+              <label>Display order<input name="sort_order" type="number" min="0" step="1" value="0"></label>
+              <label class="field-wide">Event image<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><img class="admin-image-preview" id="event-image-preview" alt="" hidden></label>
+              <label class="admin-check"><input name="is_featured" type="checkbox"> Feature on the homepage</label>
+              <label class="admin-check"><input name="is_published" type="checkbox" checked> Publish this event</label>
+            </div>
+            <section class="package-editor">
+              <div class="admin-list-heading"><div><p class="kicker">TICKETS & PRICING</p><h3>Packages</h3></div><button class="button button-outline" id="add-package" type="button">Add package +</button></div>
+              <div id="package-editor-list"></div>
+            </section>
+          </form>
+        </div>
+      </section>
+
+      <section class="admin-panel" data-admin-panel="gallery" hidden>
+        <div class="admin-content-grid gallery-admin-grid">
+          <form class="admin-form" id="gallery-form">
+            <div class="admin-form-heading"><div><p class="kicker">PHOTO LIBRARY</p><h2>Add gallery image</h2></div></div>
+            <div class="admin-fields">
+              <label>Caption<input name="caption" maxlength="160" required></label>
+              <label>Related event<select name="event_id"><option value="">General gallery</option></select></label>
+              <label class="field-wide">Accessibility description<input name="alt_text" maxlength="240" required></label>
+              <label>Display order<input name="sort_order" type="number" min="0" step="1" value="0"></label>
+              <label class="admin-check"><input name="is_published" type="checkbox" checked> Show publicly</label>
+              <label class="field-wide">Image file<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required></label>
+            </div>
+            <button class="button button-gold" type="submit">Upload image</button>
+          </form>
+          <section class="admin-list-panel">
+            <div class="admin-list-heading"><h2>Gallery images</h2></div>
+            <div class="admin-gallery-list" id="gallery-list"></div>
+          </section>
+        </div>
+      </section>
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script src="supabase-client.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

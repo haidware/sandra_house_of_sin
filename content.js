@@ -18,14 +18,6 @@
     ? new Date(`${value}T00:00:00`).toLocaleDateString("en-NG", { dateStyle: "long" })
     : "";
   const priceLabel = (value) => `₦${Number(value).toLocaleString("en-NG")}`;
-  const defaultEventSlides = [
-    { image_url: "assets/strippers-night-with-sandra.png", alt_text: "The Night with Sandra and friends event poster", caption: "The Night with Sandra — Premium encounter" },
-    { image_url: "assets/a-night-with-sandra-poster.png", alt_text: "Sandra's House of Sin event poster", caption: "A night at Sandra's House of Sin" },
-    { image_url: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1400&q=85", alt_text: "Guests enjoying a live music event", caption: "Live music and entertainment" },
-    { image_url: "https://images.unsplash.com/photo-1524368535928-5b5e00ddc76b?auto=format&fit=crop&w=1400&q=85", alt_text: "Event lights and dancing guests", caption: "Dance and celebrate" },
-    { image_url: "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1400&q=85", alt_text: "Guests celebrating at a night event", caption: "Make the night yours" }
-  ];
-
   function element(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -38,10 +30,24 @@
     const image = document.querySelector("#event-photo-image");
     const caption = document.querySelector("#event-photo-caption");
     const counter = document.querySelector("#event-photo-counter");
-    if (!carousel || !image || !caption || !counter) return;
+    const section = carousel && carousel.closest(".event-photo-section");
+    const controls = carousel && carousel.querySelector(".event-photo-controls");
+    const dots = carousel && carousel.querySelector(".event-photo-dots");
+    if (!carousel || !image || !caption || !counter || !section || !controls || !dots) return;
 
-    const photos = slides.slice(0, 5);
-    if (photos.length !== 5) throw new Error("The event photo carousel must contain five images.");
+    const photos = slides.filter((photo) => photo.image_url).slice(0, 5);
+    dots.replaceChildren();
+    if (!photos.length) {
+      section.hidden = true;
+      controls.hidden = true;
+      image.removeAttribute("src");
+      caption.textContent = "";
+      counter.textContent = "";
+      carousel.dataset.slideCount = "0";
+      return;
+    }
+
+    section.hidden = false;
     eventPhotoStates.set(carousel, { photos, activeIndex: 0 });
     const show = (nextIndex) => {
       const state = eventPhotoStates.get(carousel);
@@ -51,7 +57,7 @@
       image.alt = photo.alt_text || photo.caption || "Event photo";
       caption.textContent = photo.caption || "";
       counter.textContent = `${state.activeIndex + 1} / ${state.photos.length}`;
-      carousel.querySelectorAll("[data-event-photo-goto]").forEach((dot, index) => {
+      dots.querySelectorAll("[data-event-photo-goto]").forEach((dot, index) => {
         const active = index === state.activeIndex;
         dot.classList.toggle("is-active", active);
         dot.setAttribute("aria-pressed", String(active));
@@ -59,22 +65,36 @@
     };
 
     if (!carousel.dataset.controlsReady) {
-      carousel.querySelectorAll("[data-event-photo-step]").forEach((button) => {
-        button.addEventListener("click", () => {
-          show(eventPhotoStates.get(carousel).activeIndex + Number(button.dataset.eventPhotoStep));
-        });
-      });
-      carousel.querySelectorAll("[data-event-photo-goto]").forEach((dot) => {
-        dot.addEventListener("click", () => show(Number(dot.dataset.eventPhotoGoto)));
+      controls.addEventListener("click", (event) => {
+        const button = event.target.closest("button");
+        if (!button) return;
+        const state = eventPhotoStates.get(carousel);
+        if (!state) return;
+        if (button.hasAttribute("data-event-photo-step")) {
+          show(state.activeIndex + Number(button.dataset.eventPhotoStep));
+        } else if (button.hasAttribute("data-event-photo-goto")) {
+          show(Number(button.dataset.eventPhotoGoto));
+        }
       });
       carousel.dataset.controlsReady = "true";
     }
+
+    photos.forEach((photo, index) => {
+      const dot = element("button");
+      dot.type = "button";
+      dot.dataset.eventPhotoGoto = String(index);
+      dot.setAttribute("aria-label", `Show event photo ${index + 1}`);
+      dot.setAttribute("aria-pressed", String(index === 0));
+      if (index === 0) dot.classList.add("is-active");
+      dots.append(dot);
+    });
+    controls.hidden = photos.length < 2;
 
     show(0);
     carousel.dataset.slideCount = String(photos.length);
   }
 
-  setEventPhotoSlides(defaultEventSlides);
+  setEventPhotoSlides([]);
   if (!client) return;
 
   async function getPublishedEvents() {
@@ -252,18 +272,8 @@
     const eventImages = (galleryImages || []).filter((image) =>
       image.is_published && image.event_id === event.id
     );
-    const generalImages = (galleryImages || []).filter((image) =>
-      image.is_published && !image.event_id
-    );
     const uniqueImages = new Map();
-    [
-      ...eventImages,
-      ...(event.image_url
-        ? [{ image_url: event.image_url, alt_text: `${event.title} event image`, caption: event.title }]
-        : []),
-      ...generalImages,
-      ...defaultEventSlides
-    ].forEach((image) => {
+    eventImages.forEach((image) => {
       if (image.image_url && !uniqueImages.has(image.image_url)) {
         uniqueImages.set(image.image_url, image);
       }

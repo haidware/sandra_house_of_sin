@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080707">
+  <title>Your Event Ticket | Sandra's House of Sin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=20261211">
+</head>
+<body class="inner-page">
+  <header class="nav-wrap"><nav class="nav"><a class="brand" href="index.html"><img class="brand-logo" src="assets/sandras-house-of-sin-logo.png" alt="Sandra's House of Sin"></a><div class="nav-links"><a href="events.html">Events</a><a href="mailto:hello@sandrashouseofsin.com">Contact</a></div></nav></header>
+  <main class="ticket-main">
+    <section class="ticket-card">
+      <p class="kicker">PAYMENT CONFIRMATION</p>
+      <h1 id="ticket-heading">Checking your <em>payment</em></h1>
+      <p class="ticket-status" id="ticket-status" role="status" aria-live="polite">Please wait while Paystack confirms your payment.</p>
+      <div class="ticket-details" id="ticket-details" hidden>
+        <p id="ticket-event"></p>
+        <h2 id="ticket-package"></h2>
+        <p class="ticket-price" id="ticket-price"></p>
+        <img class="ticket-qr" id="ticket-qr" alt="Your unique event entry QR code" hidden>
+        <p class="ticket-code-label" id="ticket-code"></p>
+        <p class="ticket-scan-note" id="ticket-scan-note" hidden>Show this QR code at the event entrance. Each ticket can be scanned once.</p>
+        <button class="button button-outline" id="ticket-print" type="button" hidden>Print ticket</button>
+      </div>
+      <button class="button button-gold" id="ticket-retry" type="button" hidden>Check payment again</button>
+      <a class="button button-outline" href="events.html">Back to events</a>
+    </section>
+  </main>
+  <script src="ticket.js?v=20261211"></script>
+</body>
+</html>

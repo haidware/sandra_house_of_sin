@@ -75,6 +75,21 @@
 .admin-gallery-actions { grid-column: 1 / -1; display: flex; gap: 18px; align-items: center; }
 .admin-gallery-actions .button { min-height: 38px; padding: 0 14px; font-size: 13px; }
 .gallery-admin-grid { grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr); }
+.ticket-checkin-panel { display: grid; grid-template-columns: minmax(240px, .7fr) minmax(0, 1fr); gap: 24px; padding: 28px; border: 1px solid rgba(255,255,255,.12); background: #111218; }
+.ticket-checkin-panel h2 { font-size: 36px; }
+.ticket-checkin-panel h2 em { color: #c9a764; }
+.ticket-checkin-panel > div:first-child > p:last-child { color: rgba(255,255,255,.72); line-height: 1.7; }
+.ticket-scanner { display: grid; gap: 14px; }
+.ticket-scanner video { width: 100%; max-height: 380px; object-fit: cover; background: #050507; }
+.ticket-scan-result { min-height: 48px; margin: 0; padding: 14px; border: 1px solid rgba(255,255,255,.14); background: #090a0d; line-height: 1.5; }
+.ticket-scan-result.is-error { color: #ff9a9a; }
+.ticket-scan-result.is-success { color: #b6e2b9; }
+.ticket-scan-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.ticket-scanner form { display: grid; gap: 10px; margin-top: 12px; }
+.ticket-scanner form label { color: rgba(255,255,255,.8); font-size: 14px; }
+.ticket-scanner input { min-height: 46px; border: 1px solid rgba(255,255,255,.2); padding: 10px 12px; color: #f4f1e8; background: #090a0d; }
+.ticket-scanner input:focus { outline: 2px solid #c9a764; outline-offset: 1px; }
+.ticket-scanner button:disabled { cursor: wait; opacity: .6; }
 
 @media (max-width: 760px) {
   .admin-main { width: min(100% - 28px, 620px); padding-top: 32px; }
@@ -85,4 +100,5 @@
   .admin-list-heading { flex-wrap: wrap; }
   .admin-form, .admin-list-panel, .admin-setup, .admin-login { padding: 20px; }
   .package-editor-row { grid-template-columns: 1fr; }
+  .ticket-checkin-panel { grid-template-columns: 1fr; padding: 20px; }
 }

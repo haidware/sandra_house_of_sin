@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261206">
-  <link rel="stylesheet" href="admin.css?v=20261208">
+  <link rel="stylesheet" href="styles.css?v=20261211">
+  <link rel="stylesheet" href="admin.css?v=20261211">
 </head>
 <body class="inner-page admin-page">
   <header class="nav-wrap">
@@ -32,7 +32,7 @@
     <section class="admin-setup" id="admin-setup" hidden>
       <h2>Admin setup required</h2>
       <p>Set <code>VITE_SUPABASE_URL</code>, <code>VITE_SUPABASE_ANON_KEY</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>, <code>SUPER_USER_NAME</code> and <code>SUPER_USER_PASS_KEY</code> in your Railway service's Variables tab, then redeploy.</p>
-      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run <code>supabase/migrations/20261203000000_site_content_admin.sql</code> first, then <code>supabase/migrations/20261204000000_event_calendar_redesign.sql</code> to create the event calendar, and finally <code>supabase/migrations/20261205000000_event_photo_gallery.sql</code> to add the supplied event poster to the gallery.</p>
+      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run <code>supabase/migrations/20261203000000_site_content_admin.sql</code> first, then <code>supabase/migrations/20261204000000_event_calendar_redesign.sql</code>, <code>supabase/migrations/20261205000000_event_photo_gallery.sql</code> and <code>supabase/migrations/20261206000000_event_ticketing.sql</code>.</p>
     </section>
 
     <form class="admin-login" id="login-form" hidden>
@@ -46,6 +46,7 @@
       <div class="admin-tabs" role="tablist" aria-label="Manage website content">
         <button class="is-active" type="button" role="tab" aria-selected="true" data-admin-tab="events">Events & packages</button>
         <button type="button" role="tab" aria-selected="false" data-admin-tab="gallery">Gallery</button>
+        <button type="button" role="tab" aria-selected="false" data-admin-tab="tickets">Tickets & check-in</button>
       </div>
 
       <section class="admin-panel is-active" data-admin-panel="events">
@@ -118,8 +119,32 @@
           </section>
         </div>
       </section>
+
+      <section class="admin-panel" data-admin-panel="tickets" hidden>
+        <div class="ticket-checkin-panel">
+          <div>
+            <p class="kicker">EVENT ENTRY</p>
+            <h2>Scan a <em>ticket</em></h2>
+            <p>Scan each paid ticket once. A successful scan records check-in and shows the event, package and amount paid. Duplicate scans are rejected.</p>
+          </div>
+          <div class="ticket-scanner">
+            <video id="ticket-camera" playsinline muted hidden></video>
+            <p id="ticket-scan-result" class="ticket-scan-result" role="status" aria-live="polite">Sign in, then start the camera or enter a QR ticket code.</p>
+            <div class="ticket-scan-actions">
+              <button class="button button-gold" id="start-ticket-camera" type="button">Start camera</button>
+              <button class="button button-outline" id="stop-ticket-camera" type="button" hidden>Stop camera</button>
+            </div>
+            <form id="ticket-code-form">
+              <label for="ticket-code-input">Ticket code (manual / scanner input)</label>
+              <input id="ticket-code-input" name="ticket_token" autocomplete="off" required pattern="[A-Za-z0-9_-]{43}" placeholder="43-character ticket code">
+              <button class="button button-outline" type="submit">Validate and check in</button>
+            </form>
+          </div>
+        </div>
+      </section>
     </section>
   </main>
-  <script src="admin.js?v=20261208"></script>
+  <script src="admin.js?v=20261211"></script>
+  <script src="admin-tickets.js?v=20261211"></script>
 </body>
 </html>

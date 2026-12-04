@@ -103,6 +103,72 @@ const requestedPackage = packageFromQuery || packageFromHash;
 if (requestedPackage) window.selectBookingPackage(requestedPackage);
 updateSummary();
 
+const checkoutDialog = document.querySelector("#checkout-dialog");
+const checkoutForm = document.querySelector("#checkout-form");
+const checkoutEmail = document.querySelector("#checkout-email");
+const checkoutStatus = document.querySelector("#checkout-status");
+const checkoutSubmit = document.querySelector("#checkout-submit");
+const packageSection = document.querySelector("#event-packages");
+let selectedEventPackage = null;
+
+if (checkoutDialog && checkoutForm && packageSection) {
+  const setCheckoutStatus = (message, isError = false) => {
+    checkoutStatus.textContent = message;
+    checkoutStatus.classList.toggle("is-error", isError);
+  };
+
+  packageSection.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-book-package]");
+    if (!button) return;
+    selectedEventPackage = button.dataset.packageSlug;
+    document.querySelector("#checkout-selection").textContent =
+      `${button.dataset.packageName} · ₦${Number(button.dataset.packagePrice).toLocaleString("en-NG")}`;
+    setCheckoutStatus("");
+    checkoutForm.reset();
+    checkoutDialog.showModal();
+    checkoutEmail.focus();
+  });
+
+  document.querySelector("#checkout-cancel").addEventListener("click", () => {
+    checkoutDialog.close();
+  });
+  checkoutDialog.addEventListener("click", (event) => {
+    if (event.target === checkoutDialog) checkoutDialog.close();
+  });
+  checkoutForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!selectedEventPackage || !packageSection.dataset.eventSlug) {
+      setCheckoutStatus("This event package is not available. Please refresh and try again.", true);
+      return;
+    }
+
+    checkoutSubmit.disabled = true;
+    setCheckoutStatus("Opening secure Paystack checkout…");
+    try {
+      const response = await fetch("/api/payments/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event_slug: packageSection.dataset.eventSlug,
+          package_slug: selectedEventPackage,
+          email: checkoutEmail.value.trim()
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not start Paystack checkout.");
+
+      const checkoutUrl = new URL(result.authorization_url);
+      if (checkoutUrl.origin !== "https://checkout.paystack.com") {
+        throw new Error("Paystack returned an invalid checkout link.");
+      }
+      window.location.assign(checkoutUrl.href);
+    } catch (error) {
+      setCheckoutStatus(error.message, true);
+      checkoutSubmit.disabled = false;
+    }
+  });
+}
+
 const bookingForm = document.querySelector("#booking-form");
 if (bookingForm) {
   const setPaymentStatus = (message, type = "") => {

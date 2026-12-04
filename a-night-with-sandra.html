@@ -48,18 +48,32 @@
     <section class="dark-section section" id="event-packages">
       <div class="container"><p class="kicker">CHOOSE YOUR EXPERIENCE</p><h2>Packages for<br /><em>your night.</em></h2>
         <div class="package-cards">
-          <article class="package-card"><div class="package-label"><span>01 · Standard</span><span>Event entry package</span></div><h2>The Standard</h2><p class="price">₦60,000</p><ul><li>Event gate fee</li><li>Hotel accommodation</li><li>Full admission to Night With Sandra and Friends</li></ul><a class="button button-gold" href="booking.html#package-standard">Book Standard</a></article>
-          <article class="package-card premium"><div class="package-label"><span>02 · Premium</span><span>Enhanced event package</span></div><h2>The Premium</h2><p class="price">₦100,000</p><ul><li>Event gate fee</li><li>Hotel accommodation</li><li>Full admission to Night With Sandra and Friends</li></ul><a class="button button-gold" href="booking.html#package-premium">Book Premium</a></article>
+          <article class="package-card"><div class="package-label"><span>01 · Standard</span><span>Event entry package</span></div><h2>The Standard</h2><p class="price">₦60,000</p><ul><li>Event gate fee</li><li>Hotel accommodation</li><li>Full admission to Night With Sandra and Friends</li></ul><button class="button button-gold" type="button" data-book-package data-package-slug="standard" data-package-name="Standard" data-package-price="60000">Book Standard</button></article>
+          <article class="package-card premium"><div class="package-label"><span>02 · Premium</span><span>Enhanced event package</span></div><h2>The Premium</h2><p class="price">₦100,000</p><ul><li>Event gate fee</li><li>Hotel accommodation</li><li>Full admission to Night With Sandra and Friends</li></ul><button class="button button-gold" type="button" data-book-package data-package-slug="premium" data-package-name="Premium" data-package-price="100000">Book Premium</button></article>
         </div>
         <p class="partner-note">Venue details for undisclosed locations are shared with confirmed guests.</p>
       </div>
     </section>
+    <dialog class="checkout-dialog" id="checkout-dialog" aria-labelledby="checkout-title">
+      <form id="checkout-form">
+        <p class="kicker">SECURE CHECKOUT</p>
+        <h2 id="checkout-title">Continue to <em>Paystack</em></h2>
+        <p class="checkout-selection" id="checkout-selection"></p>
+        <label for="checkout-email">Email for your payment receipt and ticket</label>
+        <input id="checkout-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com">
+        <p class="checkout-status" id="checkout-status" role="status" aria-live="polite"></p>
+        <div class="checkout-actions">
+          <button class="button button-outline" id="checkout-cancel" type="button">Cancel</button>
+          <button class="button button-gold" id="checkout-submit" type="submit">Continue to Paystack →</button>
+        </div>
+      </form>
+    </dialog>
   </main>
   <footer><div class="container footer-grid"><a class="brand footer-brand" href="index.html"><img class="brand-logo" src="assets/sandras-house-of-sin-logo.png" alt="Sandra's House of Sin"></a><p>Private nights. Unforgettable experiences.</p><div class="footer-links"><a href="gallery.html">Gallery</a><a href="events.html">Events</a><a href="mailto:hello@sandrashouseofsin.com">Contact</a></div></div></footer>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
   <script src="supabase-client.js"></script>
-  <script src="script.js"></script>
-  <script src="content.js?v=20261210"></script>
+  <script src="script.js?v=20261211"></script>
+  <script src="content.js?v=20261211"></script>
 </body>
 </html>

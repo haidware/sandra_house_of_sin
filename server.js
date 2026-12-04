@@ -2,6 +2,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
+const QRCode = require("qrcode");
 
 const root = __dirname;
 const adminCookieName = "sandra_admin_session";
@@ -503,17 +504,11 @@ async function handlePaymentApi(request, response, requestUrl) {
 
     const eventSlug = typeof body.event_slug === "string" ? body.event_slug : "";
     const packageSlug = typeof body.package_slug === "string" ? body.package_slug : "";
-    const name = typeof body.name === "string" ? body.name.trim() : "";
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-    const phone = typeof body.phone === "string" ? body.phone.trim() : "";
-    const preferredDate = typeof body.preferred_date === "string" ? body.preferred_date : "";
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)
       || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(packageSlug)
-      || !name || name.length > 120
-      || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254
-      || !/^[+0-9 ()-]{7,32}$/.test(phone)
-      || !/^\d{4}-\d{2}-\d{2}$/.test(preferredDate)) {
-      throw new HttpError(400, "Enter valid guest, contact, and booking details.");
+      || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      throw new HttpError(400, "Enter a valid email address and choose an available package.");
     }
 
     const eventQuery = new URLSearchParams({
@@ -541,30 +536,21 @@ async function handlePaymentApi(request, response, requestUrl) {
       throw new HttpError(500, "This package has an invalid payment amount.");
     }
 
+    const ticketToken = crypto.randomBytes(32).toString("base64url");
     const origin = new URL(request.headers.origin);
-    const callbackUrl = new URL("/booking.html", origin);
-    callbackUrl.searchParams.set("event", event.slug);
-    callbackUrl.searchParams.set("payment", "verify");
-    callbackUrl.searchParams.set("package", item.slug);
     const checkout = await paystackRequest(config, "transaction/initialize", {
       method: "POST",
       body: {
         email,
         amount: String(item.price * 100),
         currency: "NGN",
-        callback_url: callbackUrl.href,
+        callback_url: new URL("/ticket.html", origin).href,
         metadata: {
           event_id: event.id,
           event_slug: event.slug,
-          event_title: event.title,
           package_id: item.id,
           package_slug: item.slug,
-          package_name: item.name,
-          preferred_date: preferredDate,
-          custom_fields: [
-            { display_name: "Guest name", variable_name: "guest_name", value: name },
-            { display_name: "Phone number", variable_name: "phone_number", value: phone }
-          ]
+          ticket_token: ticketToken
         }
       }
     });
@@ -577,6 +563,29 @@ async function handlePaymentApi(request, response, requestUrl) {
     }
     if (authorizationUrl.protocol !== "https:" || authorizationUrl.hostname !== "checkout.paystack.com") {
       throw new HttpError(502, "Paystack did not return a valid checkout link.");
+    }
+    if (typeof checkout.reference !== "string"
+      || !/^[A-Za-z0-9._=-]{1,100}$/.test(checkout.reference)) {
+      throw new HttpError(502, "Paystack did not return a valid payment reference.");
+    }
+
+    const ticketQuery = new URLSearchParams({ select: "id" });
+    const tickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`, {
+      method: "POST",
+      body: {
+        event_id: event.id,
+        package_id: item.id,
+        payment_reference: checkout.reference,
+        ticket_token: ticketToken,
+        buyer_email: email,
+        amount: item.price,
+        currency: "NGN",
+        status: "pending"
+      },
+      prefer: "return=representation"
+    });
+    if (!tickets || !tickets.length) {
+      throw new HttpError(502, "Could not save your ticket reservation. Please retry checkout.");
     }
     sendJson(response, 200, { authorization_url: authorizationUrl.href });
     return;
@@ -599,7 +608,8 @@ async function handlePaymentApi(request, response, requestUrl) {
 
   const metadata = paymentMetadata(transaction);
   if (!metadata || !/^[0-9a-f-]{36}$/i.test(metadata.event_id || "")
-    || !/^[0-9a-f-]{36}$/i.test(metadata.package_id || "")) {
+    || !/^[0-9a-f-]{36}$/i.test(metadata.package_id || "")
+    || !/^[A-Za-z0-9_-]{43}$/.test(metadata.ticket_token || "")) {
     throw new HttpError(409, "This payment could not be matched to a booking.");
   }
 
@@ -619,18 +629,62 @@ async function handlePaymentApi(request, response, requestUrl) {
   const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
   const item = packages && packages[0];
   if (!event || !item
-    || metadata.event_slug !== event.slug
-    || metadata.package_slug !== item.slug
-    || transaction.currency !== "NGN"
-    || transaction.amount !== item.price * 100) {
+    || transaction.reference !== reference
+    || transaction.currency !== "NGN") {
     throw new HttpError(409, "The payment details do not match this booking.");
   }
 
+  const ticketQuery = new URLSearchParams({
+    payment_reference: `eq.${reference}`,
+    select: "id,event_id,package_id,payment_reference,ticket_token,buyer_email,amount,status",
+    limit: "1"
+  });
+  const tickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`);
+  const ticket = tickets && tickets[0];
+  if (!ticket
+    || ticket.event_id !== event.id
+    || ticket.package_id !== item.id
+    || ticket.ticket_token !== metadata.ticket_token
+    || transaction.amount !== ticket.amount * 100) {
+    throw new HttpError(409, "A matching ticket reservation could not be found.");
+  }
+
+  if (ticket.status === "pending") {
+    const updateQuery = new URLSearchParams({
+      id: `eq.${ticket.id}`,
+      status: "eq.pending",
+      select: "id"
+    });
+    const updatedTickets = await supabaseRequest(config, `event_tickets?${updateQuery}`, {
+      method: "PATCH",
+      body: { status: "paid", paid_at: new Date().toISOString() },
+      prefer: "return=representation"
+    });
+    if (updatedTickets && updatedTickets.length) ticket.status = "paid";
+    else {
+      const currentTickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`);
+      ticket.status = currentTickets && currentTickets[0] ? currentTickets[0].status : "pending";
+    }
+  }
+  if (!["paid", "used"].includes(ticket.status)) {
+    throw new HttpError(409, "The paid ticket could not be recorded. Please contact the event organizer.");
+  }
+
+  const qrCode = ticket.status === "paid"
+    ? await QRCode.toDataURL(ticket.ticket_token, {
+      errorCorrectionLevel: "H",
+      margin: 2,
+      width: 360
+    })
+    : null;
   sendJson(response, 200, {
     verified: true,
     event_title: event.title,
     package_name: item.name,
-    amount: item.price
+    amount: ticket.amount,
+    ticket_status: ticket.status,
+    ticket_code: ticket.ticket_token,
+    qr_code: qrCode
   });
 }
 
@@ -696,6 +750,67 @@ async function handleAdminApi(request, response, requestUrl) {
   }
   const config = getAdminConfig();
   if (!config.configured) throw new HttpError(503, "Admin service is not configured in Railway.");
+
+  if (pathname === "/api/admin/tickets/redeem" && request.method === "POST") {
+    const body = await readJsonBody(request, 4096);
+    const ticketToken = typeof body.ticket_token === "string" ? body.ticket_token.trim() : "";
+    if (!/^[A-Za-z0-9_-]{43}$/.test(ticketToken)) {
+      throw new HttpError(400, "Scan a valid event ticket QR code.");
+    }
+
+    const ticketQuery = new URLSearchParams({
+      ticket_token: `eq.${ticketToken}`,
+      select: "id,event_id,package_id,status,amount",
+      limit: "1"
+    });
+    const tickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`);
+    const ticket = tickets && tickets[0];
+    if (!ticket) throw new HttpError(404, "Ticket not found.");
+    if (ticket.status !== "paid") {
+      throw new HttpError(
+        409,
+        ticket.status === "used" ? "This ticket has already been scanned." : "This ticket has not been paid."
+      );
+    }
+
+    const eventQuery = new URLSearchParams({
+      id: `eq.${ticket.event_id}`,
+      select: "title",
+      limit: "1"
+    });
+    const events = await supabaseRequest(config, `events?${eventQuery}`);
+    const packageQuery = new URLSearchParams({
+      id: `eq.${ticket.package_id}`,
+      select: "name",
+      limit: "1"
+    });
+    const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
+    if (!events || !events.length || !packages || !packages.length) {
+      throw new HttpError(502, "Could not load ticket details. Please scan again.");
+    }
+
+    const redeemQuery = new URLSearchParams({
+      id: `eq.${ticket.id}`,
+      status: "eq.paid",
+      select: "id"
+    });
+    const redeemed = await supabaseRequest(config, `event_tickets?${redeemQuery}`, {
+      method: "PATCH",
+      body: { status: "used", redeemed_at: new Date().toISOString() },
+      prefer: "return=representation"
+    });
+    if (!redeemed || !redeemed.length) {
+      throw new HttpError(409, "This ticket has already been scanned.");
+    }
+
+    sendJson(response, 200, {
+      redeemed: true,
+      event_title: events[0].title,
+      package_name: packages[0].name,
+      amount: ticket.amount
+    });
+    return;
+  }
 
   if (pathname === "/api/admin/events" && request.method === "GET") {
     const query = new URLSearchParams({

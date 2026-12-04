@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { createServer } = require("./server");
 
-test("initializes Paystack with the saved package price and verifies the payment", async () => {
+test("direct Paystack checkout issues a verified single-use QR ticket", async () => {
   const realFetch = global.fetch;
   const env = {
     VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL,
@@ -23,6 +23,7 @@ test("initializes Paystack with the saved package price and verifies the payment
     name: "Standard",
     price: 60000
   };
+  let savedTicket;
   let initialized;
   Object.assign(process.env, {
     VITE_SUPABASE_URL: "https://supabase.test",
@@ -34,22 +35,46 @@ test("initializes Paystack with the saved package price and verifies the payment
 
   global.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    if (url.hostname === "127.0.0.1") return realFetch(input, options);
     if (url.hostname === "supabase.test") {
       if (url.pathname.endsWith("/events")) return Response.json([event]);
       if (url.pathname.endsWith("/event_packages")) return Response.json([item]);
+      if (url.pathname.endsWith("/event_tickets")) {
+        if (options.method === "POST") {
+          savedTicket = { id: "ticket-row-id", ...JSON.parse(options.body) };
+          return Response.json([savedTicket]);
+        }
+        if (options.method === "PATCH") {
+          const query = new URLSearchParams(url.search);
+          const expectedStatus = query.get("status").slice(3);
+          if (savedTicket && savedTicket.status === expectedStatus) {
+            savedTicket = { ...savedTicket, ...JSON.parse(options.body) };
+            return Response.json([{ id: savedTicket.id }]);
+          }
+          return Response.json([]);
+        }
+        const query = new URLSearchParams(url.search);
+        const matchesReference = query.get("payment_reference") === `eq.${savedTicket?.payment_reference}`;
+        const matchesToken = query.get("ticket_token") === `eq.${savedTicket?.ticket_token}`;
+        return Response.json(savedTicket && (matchesReference || matchesToken) ? [savedTicket] : []);
+      }
       throw new Error(`Unexpected Supabase request: ${url.pathname}`);
     }
     if (url.hostname === "api.paystack.co" && url.pathname === "/transaction/initialize") {
       initialized = JSON.parse(options.body);
       return Response.json({
         status: true,
-        data: { authorization_url: "https://checkout.paystack.com/test-access" }
+        data: {
+          reference: "ref-123",
+          authorization_url: "https://checkout.paystack.com/test-access"
+        }
       });
     }
-    if (url.hostname === "api.paystack.co" && url.pathname === "/transaction/verify/reference-123") {
+    if (url.hostname === "api.paystack.co" && url.pathname === "/transaction/verify/ref-123") {
       return Response.json({
         status: true,
         data: {
+          reference: "ref-123",
           status: "success",
           currency: "NGN",
           amount: 6000000,
@@ -57,7 +82,7 @@ test("initializes Paystack with the saved package price and verifies the payment
         }
       });
     }
-    return realFetch(input, options);
+    throw new Error(`Unexpected request: ${url.href}`);
   };
 
   const server = createServer();
@@ -70,44 +95,62 @@ test("initializes Paystack with the saved package price and verifies the payment
       body: JSON.stringify({
         event_slug: event.slug,
         package_slug: item.slug,
-        name: "Guest Example",
         email: "guest@example.com",
-        phone: "+2348000000000",
-        preferred_date: "2026-12-19",
         amount: 1
       })
     });
     const checkout = await init.json();
     assert.equal(init.status, 200, JSON.stringify(checkout));
     assert.equal(checkout.authorization_url, "https://checkout.paystack.com/test-access");
-    assert.equal(initialized.amount, "6000000");
-    assert.match(initialized.callback_url, /payment=verify/);
-    assert.match(initialized.callback_url, /package=standard/);
+    assert.equal(initialized.email, "guest@example.com");
+    assert.equal(initialized.amount, "6000000", "client amount must not override saved price");
+    assert.equal(initialized.callback_url, `${origin}/ticket.html`);
+    assert.match(initialized.metadata.ticket_token, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(savedTicket.status, "pending");
 
     const verify = await fetch(`${origin}/api/payments/verify`, {
       method: "POST",
       headers: { Origin: origin, "Content-Type": "application/json" },
-      body: JSON.stringify({ reference: "reference-123" })
+      body: JSON.stringify({ reference: "ref-123" })
     });
-    assert.deepEqual(await verify.json(), {
-      verified: true,
+    const ticket = await verify.json();
+    assert.equal(verify.status, 200);
+    assert.equal(ticket.verified, true);
+    assert.equal(ticket.ticket_status, "paid");
+    assert.equal(ticket.event_title, event.title);
+    assert.equal(ticket.package_name, item.name);
+    assert.equal(ticket.ticket_code, savedTicket.ticket_token);
+    assert.match(ticket.qr_code, /^data:image\/png;base64,/);
+    assert.equal(savedTicket.status, "paid");
+
+    const login = await fetch(`${origin}/api/admin/login`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "admin", password: "a-long-test-password-123" })
+    });
+    assert.equal(login.status, 200);
+    const cookie = login.headers.get("set-cookie").split(";")[0];
+    const redeem = () => fetch(`${origin}/api/admin/tickets/redeem`, {
+      method: "POST",
+      headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ ticket_token: savedTicket.ticket_token })
+    });
+    const checkedIn = await redeem();
+    assert.deepEqual(await checkedIn.json(), {
+      redeemed: true,
       event_title: event.title,
       package_name: item.name,
-      amount: 60000
+      amount: item.price
     });
+    assert.equal(savedTicket.status, "used");
+    const duplicateScan = await redeem();
+    assert.equal(duplicateScan.status, 409);
 
     delete process.env.PAYSTACK_SECRET_KEY;
     const unconfigured = await fetch(`${origin}/api/payments/initialize`, {
       method: "POST",
       headers: { Origin: origin, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        event_slug: event.slug,
-        package_slug: item.slug,
-        name: "Guest Example",
-        email: "guest@example.com",
-        phone: "+2348000000000",
-        preferred_date: "2026-12-19"
-      })
+      body: JSON.stringify({ event_slug: event.slug, package_slug: item.slug, email: "guest@example.com" })
     });
     assert.equal(unconfigured.status, 503);
     assert.match((await unconfigured.json()).error, /PAYSTACK_SECRET_KEY/);

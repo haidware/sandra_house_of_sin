@@ -3,8 +3,6 @@
   const eventPhotoStates = new WeakMap();
 
   const eventUrl = (event) => `a-night-with-sandra.html?event=${encodeURIComponent(event.slug)}`;
-  const bookingUrl = (event, item) =>
-    `booking.html?event=${encodeURIComponent(event.slug)}#package-${encodeURIComponent(item.slug)}`;
   const imageUrl = (url) => url || "assets/a-night-with-sandra-poster.png";
   const safeHotelUrl = (value) => {
     try {
@@ -234,8 +232,12 @@
       const price = element("p", "price", priceLabel(item.price));
       const inclusions = element("ul");
       (item.inclusions || []).forEach((inclusion) => inclusions.append(element("li", "", inclusion)));
-      const button = element("a", "button button-gold", `Book ${item.name}`);
-      button.href = bookingUrl(event, item);
+      const button = element("button", "button button-gold", `Book ${item.name}`);
+      button.type = "button";
+      button.dataset.bookPackage = "";
+      button.dataset.packageSlug = item.slug;
+      button.dataset.packageName = item.name;
+      button.dataset.packagePrice = String(item.price);
       card.append(label, title, price, inclusions, button);
       return card;
     }));
@@ -269,6 +271,8 @@
     const packages = await getEventPackages(event.id);
     if (!packages) return;
 
+    const packageSection = document.querySelector("#event-packages");
+    if (packageSection) packageSection.dataset.eventSlug = event.slug;
     const eventImages = (galleryImages || []).filter((image) =>
       image.is_published && image.event_id === event.id
     );

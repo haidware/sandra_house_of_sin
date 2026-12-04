@@ -581,6 +581,21 @@ async function handleAdminApi(request, response, requestUrl) {
     if (body.event_id && !/^[0-9a-f-]{36}$/i.test(body.event_id)) {
       throw new HttpError(400, "Choose a valid event.");
     }
+    if (body.event_id) {
+      const eventQuery = new URLSearchParams({ id: `eq.${body.event_id}`, select: "id", limit: "1" });
+      const events = await supabaseRequest(config, `events?${eventQuery}`);
+      if (!events || !events.length) throw new HttpError(400, "Choose a valid event.");
+
+      const photoQuery = new URLSearchParams({
+        event_id: `eq.${body.event_id}`,
+        select: "id",
+        limit: "5"
+      });
+      const eventPhotos = await supabaseRequest(config, `gallery_images?${photoQuery}`);
+      if (eventPhotos && eventPhotos.length >= 5) {
+        throw new HttpError(409, "An event can have no more than five slideshow photos.");
+      }
+    }
     if (!validSortOrder(body.sort_order) || typeof body.is_published !== "boolean") {
       throw new HttpError(400, "Gallery visibility or display order is invalid.");
     }

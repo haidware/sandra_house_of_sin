@@ -8,7 +8,12 @@ const packageList = document.querySelector("#package-editor-list");
 const eventList = document.querySelector("#event-list");
 const galleryList = document.querySelector("#gallery-list");
 const galleryEventSelect = document.querySelector('#gallery-form select[name="event_id"]');
+const eventPhotoInput = eventForm.elements.event_photos;
+const eventPhotoCount = document.querySelector("#event-photo-count");
+const eventPhotoHelp = document.querySelector("#event-photo-help");
+const eventPhotoList = document.querySelector("#event-photo-list");
 let eventsCache = [];
+let galleryCache = [];
 let currentEventImage = { url: "", path: "" };
 let slugWasEdited = false;
 
@@ -120,6 +125,7 @@ function resetEventForm() {
   eventForm.elements.title.focus();
   currentEventImage = { url: "", path: "" };
   slugWasEdited = false;
+  renderEventPhotos("");
   const preview = document.querySelector("#event-image-preview");
   preview.removeAttribute("src");
   preview.hidden = true;
@@ -177,6 +183,48 @@ async function loadEvents() {
   eventsCache.forEach((event) => galleryEventSelect.add(new Option(event.title, event.id)));
 }
 
+function renderEventPhotos(eventId) {
+  const photos = galleryCache.filter((image) => image.event_id === eventId);
+  const selectedCount = eventPhotoInput.files.length;
+  eventPhotoCount.textContent = `${photos.length} / 5 photos saved${selectedCount ? ` · ${selectedCount} selected` : ""}`;
+  eventPhotoCount.classList.toggle("is-over-limit", photos.length + selectedCount > 5);
+  eventPhotoHelp.textContent = eventId
+    ? "Choose up to five photos. Selected photos upload when you save the event. Remove a photo here or manage its visibility in Gallery."
+    : "Choose photos for a new event. They upload after you save the event and create its slideshow.";
+  eventPhotoList.replaceChildren();
+
+  if (!eventId || !photos.length) {
+    const empty = document.createElement("p");
+    empty.className = "admin-empty";
+    empty.textContent = eventId ? "No event photos yet." : "Save the event to manage its slideshow.";
+    eventPhotoList.append(empty);
+    return;
+  }
+
+  photos.forEach((image, index) => {
+    const card = document.createElement("article");
+    card.className = "admin-event-photo";
+    const photo = document.createElement("img");
+    photo.src = image.image_url;
+    photo.alt = image.alt_text || image.caption;
+    photo.loading = "lazy";
+    const details = document.createElement("div");
+    details.className = "admin-gallery-details";
+    const caption = document.createElement("strong");
+    caption.textContent = image.caption;
+    const state = document.createElement("span");
+    state.textContent = `${index + 1} · ${image.is_published ? "Shown on slideshow" : "Hidden from slideshow"}`;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "admin-remove";
+    remove.textContent = "Remove photo";
+    remove.addEventListener("click", () => deleteGalleryImage(image));
+    details.append(caption, state, remove);
+    card.append(photo, details);
+    eventPhotoList.append(card);
+  });
+}
+
 async function selectEvent(eventId) {
   showNotice("", "");
   const { event, packages } = await adminRequest(`/api/admin/events/${encodeURIComponent(eventId)}`);
@@ -194,6 +242,7 @@ async function selectEvent(eventId) {
   eventForm.elements.is_featured.checked = event.is_featured;
   eventForm.elements.is_published.checked = event.is_published;
   eventForm.elements.image.value = "";
+  eventPhotoInput.value = "";
   currentEventImage = { url: event.image_url || "", path: event.image_path || "" };
   slugWasEdited = true;
 
@@ -210,21 +259,54 @@ async function selectEvent(eventId) {
   document.querySelector("#event-form-title").textContent = `Edit: ${event.title}`;
   packageList.replaceChildren();
   (packages || []).forEach((item) => addPackageRow(item));
+  renderEventPhotos(event.id);
   renderEventList();
 }
 
-async function uploadImage(file, folder) {
-  if (!file || !file.name || !file.size) return null;
+function validateImageFile(file) {
   if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
     throw new Error("Choose a JPEG, PNG, WebP or GIF image.");
   }
   if (file.size > 8 * 1024 * 1024) throw new Error("Images must be 8 MB or smaller.");
+}
+
+async function uploadImage(file, folder) {
+  if (!file || !file.name || !file.size) return null;
+  validateImageFile(file);
 
   return adminRequest(`/api/admin/upload?folder=${encodeURIComponent(folder)}`, {
     method: "POST",
     headers: { "Content-Type": file.type },
     body: file
   });
+}
+
+async function uploadEventPhotos(event, files) {
+  const currentPhotos = galleryCache.filter((image) => image.event_id === event.id);
+  let sortOrder = Math.max(0, ...currentPhotos.map((image) => Number(image.sort_order) || 0)) + 1;
+
+  for (let index = 0; index < files.length; index += 1) {
+    const file = files[index];
+    try {
+      const image = await uploadImage(file, "gallery");
+      const caption = file.name.replace(/\.[^.]+$/, "").slice(0, 160) || `${event.title} photo`;
+      await adminRequest("/api/admin/gallery", {
+        method: "POST",
+        body: {
+          caption,
+          alt_text: `${event.title}: ${caption}`.slice(0, 240),
+          event_id: event.id,
+          sort_order: sortOrder,
+          is_published: true,
+          image_url: image.image_url,
+          image_path: image.image_path
+        }
+      });
+      sortOrder += 1;
+    } catch (error) {
+      throw new Error(`Uploaded ${index} of ${files.length} selected photos. ${error.message}`);
+    }
+  }
 }
 
 function readPackages() {
@@ -247,6 +329,9 @@ async function saveEvent(event) {
   const title = String(formData.get("title") || "").trim();
   const slug = slugify(String(formData.get("slug") || ""));
   const packages = readPackages();
+  const eventPhotoFiles = Array.from(eventPhotoInput.files);
+  const eventId = String(formData.get("id") || "");
+  const currentPhotoCount = galleryCache.filter((image) => image.event_id === eventId).length;
   if (!title || !slug) {
     showNotice("Enter an event name and a valid page slug.", "error");
     return;
@@ -259,6 +344,19 @@ async function saveEvent(event) {
   }
   if (new Set(packages.map((item) => item.slug)).size !== packages.length) {
     showNotice("Package names must be unique within an event.", "error");
+    return;
+  }
+  if (eventPhotoFiles.length && currentPhotoCount + eventPhotoFiles.length > 5) {
+    showNotice(currentPhotoCount >= 5
+      ? `This event already has ${currentPhotoCount} saved photos. Remove photos before adding more.`
+      : `This event has ${currentPhotoCount} saved photos. Select no more than ${5 - currentPhotoCount} additional photos.`,
+    "error");
+    return;
+  }
+  try {
+    eventPhotoFiles.forEach(validateImageFile);
+  } catch (error) {
+    showNotice(`Could not upload event photos: ${error.message}`, "error");
     return;
   }
 
@@ -288,9 +386,21 @@ async function saveEvent(event) {
     body: payload
   });
 
+  let photoUploadError = null;
+  try {
+    await uploadEventPhotos(savedEvent, eventPhotoFiles);
+  } catch (error) {
+    photoUploadError = error;
+  }
+
   await loadEvents();
+  await loadGallery();
   await selectEvent(savedEvent.id);
-  showNotice("Event and package updates saved.", "success");
+  if (photoUploadError) {
+    showNotice(`Event and packages saved, but some slideshow photos were not saved: ${photoUploadError.message}`, "error");
+    return;
+  }
+  showNotice("Event, packages and photos saved.", "success");
 }
 
 function renderGallery(images) {
@@ -341,31 +451,35 @@ function renderGallery(images) {
     remove.type = "button";
     remove.className = "admin-remove";
     remove.textContent = "Delete";
-    remove.addEventListener("click", async () => {
-      if (!window.confirm(`Delete “${image.caption}” from the gallery?`)) return;
-      try {
-        const result = await adminRequest(`/api/admin/gallery/${encodeURIComponent(image.id)}`, {
-          method: "DELETE"
-        });
-        await loadGallery();
-        showNotice(
-          result.cleanupError
-            ? `Gallery entry deleted; image cleanup failed: ${result.cleanupError}`
-            : "Gallery image deleted.",
-          result.cleanupError ? "error" : "success"
-        );
-      } catch (error) {
-        showNotice(`Could not delete gallery image: ${error.message}`, "error");
-      }
-    });
+    remove.addEventListener("click", () => deleteGalleryImage(image));
     actions.append(toggle, remove);
     card.append(photo, details, actions);
     galleryList.append(card);
   });
 }
 
+async function deleteGalleryImage(image) {
+  if (!window.confirm(`Delete “${image.caption}” from the gallery?`)) return;
+  try {
+    const result = await adminRequest(`/api/admin/gallery/${encodeURIComponent(image.id)}`, {
+      method: "DELETE"
+    });
+    await loadGallery();
+    showNotice(
+      result.cleanupError
+        ? `Gallery entry deleted; image cleanup failed: ${result.cleanupError}`
+        : "Gallery image deleted.",
+      result.cleanupError ? "error" : "success"
+    );
+  } catch (error) {
+    showNotice(`Could not delete gallery image: ${error.message}`, "error");
+  }
+}
+
 async function loadGallery() {
-  renderGallery(await adminRequest("/api/admin/gallery"));
+  galleryCache = await adminRequest("/api/admin/gallery");
+  renderGallery(galleryCache);
+  renderEventPhotos(eventForm.elements.id.value);
 }
 
 async function saveGalleryImage(event) {
@@ -375,6 +489,12 @@ async function saveGalleryImage(event) {
   const file = formData.get("image");
   if (!(file instanceof File) || !file.size) {
     showNotice("Choose an image to upload.", "error");
+    return;
+  }
+
+  const eventId = String(formData.get("event_id") || "");
+  if (eventId && galleryCache.filter((image) => image.event_id === eventId).length >= 5) {
+    showNotice("This event already has five slideshow photos. Remove one before adding another.", "error");
     return;
   }
 
@@ -499,6 +619,9 @@ eventForm.elements.image.addEventListener("change", () => {
   preview.src = URL.createObjectURL(file);
   preview.alt = `${eventForm.elements.title.value || "Event"} image preview`;
   preview.hidden = false;
+});
+eventPhotoInput.addEventListener("change", () => {
+  renderEventPhotos(eventForm.elements.id.value);
 });
 
 document.querySelectorAll("[data-admin-tab]").forEach((button) => {

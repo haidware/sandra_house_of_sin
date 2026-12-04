@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=20261206">
-  <link rel="stylesheet" href="admin.css?v=20261206">
+  <link rel="stylesheet" href="admin.css?v=20261208">
 </head>
 <body class="inner-page admin-page">
   <header class="nav-wrap">
@@ -84,8 +84,9 @@
                 <div><p class="kicker">EVENT SLIDESHOW</p><h3 id="event-photo-editor-title">Event photos</h3></div>
                 <span class="event-photo-count" id="event-photo-count" aria-live="polite">0 / 5 photos</span>
               </div>
-              <p class="admin-empty" id="event-photo-help">Choose up to five photos. Selected photos upload when you save the event. For a new event, photos upload after the event is created.</p>
-              <label class="field-wide">Add slideshow photos<input name="event_photos" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label>
+              <p class="admin-empty" id="event-photo-help">Choose one photo and upload it. Repeat until you have added up to five. Save a new event before adding slideshow photos.</p>
+              <label class="field-wide">Add one slideshow photo<input name="event_photos" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+              <button class="button button-gold" id="upload-event-photo" type="button" disabled>Upload photo</button>
               <div class="event-photo-list" id="event-photo-list"></div>
             </section>
             <section class="package-editor">
@@ -100,7 +101,7 @@
         <div class="admin-content-grid gallery-admin-grid">
           <form class="admin-form" id="gallery-form">
             <div class="admin-form-heading"><div><p class="kicker">PHOTO LIBRARY</p><h2>Add gallery image</h2></div></div>
-            <p class="admin-empty">Add up to five slideshow photos in the event editor, or upload one here and choose its Related event. Unassigned photos are shared event imagery.</p>
+            <p class="admin-empty">In the event editor, upload slideshow photos one at a time, up to five per event. You can also upload one here and choose its Related event. Unassigned photos are shared event imagery.</p>
             <div class="admin-fields">
               <label>Caption<input name="caption" maxlength="160" required></label>
               <label>Related event<select name="event_id"><option value="">General gallery</option></select></label>
@@ -119,6 +120,6 @@
       </section>
     </section>
   </main>
-  <script src="admin.js?v=20261206"></script>
+  <script src="admin.js?v=20261208"></script>
 </body>
 </html>

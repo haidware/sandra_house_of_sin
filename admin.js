@@ -12,6 +12,7 @@ const eventPhotoInput = eventForm.elements.event_photos;
 const eventPhotoCount = document.querySelector("#event-photo-count");
 const eventPhotoHelp = document.querySelector("#event-photo-help");
 const eventPhotoList = document.querySelector("#event-photo-list");
+const eventPhotoUploadButton = document.querySelector("#upload-event-photo");
 let eventsCache = [];
 let galleryCache = [];
 let currentEventImage = { url: "", path: "" };
@@ -186,11 +187,15 @@ async function loadEvents() {
 function renderEventPhotos(eventId) {
   const photos = galleryCache.filter((image) => image.event_id === eventId);
   const selectedCount = eventPhotoInput.files.length;
-  eventPhotoCount.textContent = `${photos.length} / 5 photos saved${selectedCount ? ` · ${selectedCount} selected` : ""}`;
-  eventPhotoCount.classList.toggle("is-over-limit", photos.length + selectedCount > 5);
-  eventPhotoHelp.textContent = eventId
-    ? "Choose up to five photos. Selected photos upload when you save the event. Remove a photo here or manage its visibility in Gallery."
-    : "Choose photos for a new event. They upload after you save the event and create its slideshow.";
+  eventPhotoCount.textContent = `${photos.length} / 5 photos${selectedCount ? " · 1 selected" : ""}`;
+  eventPhotoCount.classList.toggle("is-over-limit", photos.length >= 5);
+  eventPhotoInput.disabled = !eventId || photos.length >= 5;
+  eventPhotoUploadButton.disabled = !eventId || photos.length >= 5 || selectedCount !== 1;
+  eventPhotoHelp.textContent = !eventId
+    ? "Save a new event first, then upload its slideshow photos here."
+    : photos.length >= 5
+      ? "This event has five photos. Remove one before uploading another."
+      : "Choose one photo and upload it now. Repeat to add more, up to five. Remove photos here or manage visibility in Gallery.";
   eventPhotoList.replaceChildren();
 
   if (!eventId || !photos.length) {
@@ -281,34 +286,6 @@ async function uploadImage(file, folder) {
   });
 }
 
-async function uploadEventPhotos(event, files) {
-  const currentPhotos = galleryCache.filter((image) => image.event_id === event.id);
-  let sortOrder = Math.max(0, ...currentPhotos.map((image) => Number(image.sort_order) || 0)) + 1;
-
-  for (let index = 0; index < files.length; index += 1) {
-    const file = files[index];
-    try {
-      const image = await uploadImage(file, "gallery");
-      const caption = file.name.replace(/\.[^.]+$/, "").slice(0, 160) || `${event.title} photo`;
-      await adminRequest("/api/admin/gallery", {
-        method: "POST",
-        body: {
-          caption,
-          alt_text: `${event.title}: ${caption}`.slice(0, 240),
-          event_id: event.id,
-          sort_order: sortOrder,
-          is_published: true,
-          image_url: image.image_url,
-          image_path: image.image_path
-        }
-      });
-      sortOrder += 1;
-    } catch (error) {
-      throw new Error(`Uploaded ${index} of ${files.length} selected photos. ${error.message}`);
-    }
-  }
-}
-
 function readPackages() {
   return Array.from(packageList.querySelectorAll(".package-editor-row")).map((row, index) => {
     const name = row.querySelector("[data-package-name]").value.trim();
@@ -324,14 +301,15 @@ function readPackages() {
 
 async function saveEvent(event) {
   event.preventDefault();
+  if (eventPhotoInput.files.length) {
+    showNotice("Upload the selected slideshow photo before saving event changes.", "error");
+    return;
+  }
   showNotice("Saving event and packages…");
   const formData = new FormData(eventForm);
   const title = String(formData.get("title") || "").trim();
   const slug = slugify(String(formData.get("slug") || ""));
   const packages = readPackages();
-  const eventPhotoFiles = Array.from(eventPhotoInput.files);
-  const eventId = String(formData.get("id") || "");
-  const currentPhotoCount = galleryCache.filter((image) => image.event_id === eventId).length;
   if (!title || !slug) {
     showNotice("Enter an event name and a valid page slug.", "error");
     return;
@@ -346,20 +324,6 @@ async function saveEvent(event) {
     showNotice("Package names must be unique within an event.", "error");
     return;
   }
-  if (eventPhotoFiles.length && currentPhotoCount + eventPhotoFiles.length > 5) {
-    showNotice(currentPhotoCount >= 5
-      ? `This event already has ${currentPhotoCount} saved photos. Remove photos before adding more.`
-      : `This event has ${currentPhotoCount} saved photos. Select no more than ${5 - currentPhotoCount} additional photos.`,
-    "error");
-    return;
-  }
-  try {
-    eventPhotoFiles.forEach(validateImageFile);
-  } catch (error) {
-    showNotice(`Could not upload event photos: ${error.message}`, "error");
-    return;
-  }
-
   const image = await uploadImage(formData.get("image"), "events");
   const payload = {
     id: String(formData.get("id") || "") || null,
@@ -386,21 +350,65 @@ async function saveEvent(event) {
     body: payload
   });
 
-  let photoUploadError = null;
-  try {
-    await uploadEventPhotos(savedEvent, eventPhotoFiles);
-  } catch (error) {
-    photoUploadError = error;
-  }
-
   await loadEvents();
   await loadGallery();
   await selectEvent(savedEvent.id);
-  if (photoUploadError) {
-    showNotice(`Event and packages saved, but some slideshow photos were not saved: ${photoUploadError.message}`, "error");
+  showNotice("Event and package updates saved.", "success");
+}
+
+async function uploadEventPhotoImmediately() {
+  const eventId = eventForm.elements.id.value;
+  const file = eventPhotoInput.files[0];
+  if (!eventId) {
+    showNotice("Save the event before uploading slideshow photos.", "error");
     return;
   }
-  showNotice("Event, packages and photos saved.", "success");
+  if (!file) {
+    showNotice("Choose one photo to upload.", "error");
+    return;
+  }
+
+  const existingPhotos = galleryCache.filter((image) => image.event_id === eventId);
+  if (existingPhotos.length >= 5) {
+    showNotice("This event already has five slideshow photos. Remove one before adding another.", "error");
+    renderEventPhotos(eventId);
+    return;
+  }
+
+  const title = eventForm.elements.title.value.trim() || "Event";
+  const caption = file.name.replace(/\.[^.]+$/, "").slice(0, 160) || `${title} photo`;
+  const sortOrder = Math.max(0, ...existingPhotos.map((image) => Number(image.sort_order) || 0)) + 1;
+  eventPhotoInput.disabled = true;
+  eventPhotoUploadButton.disabled = true;
+  showNotice("Uploading event photo…");
+  try {
+    validateImageFile(file);
+    const image = await uploadImage(file, "gallery");
+    await adminRequest("/api/admin/gallery", {
+      method: "POST",
+      body: {
+        caption,
+        alt_text: `${title}: ${caption}`.slice(0, 240),
+        event_id: eventId,
+        sort_order: sortOrder,
+        is_published: true,
+        image_url: image.image_url,
+        image_path: image.image_path
+      }
+    });
+    eventPhotoInput.value = "";
+    try {
+      await loadGallery();
+    } catch (error) {
+      showNotice(`Photo uploaded, but the list could not be refreshed: ${error.message}`, "error");
+      return;
+    }
+    showNotice("Event photo uploaded.", "success");
+  } catch (error) {
+    showNotice(`Could not upload event photo: ${error.message}`, "error");
+  } finally {
+    renderEventPhotos(eventId);
+  }
 }
 
 function renderGallery(images) {
@@ -623,6 +631,7 @@ eventForm.elements.image.addEventListener("change", () => {
 eventPhotoInput.addEventListener("change", () => {
   renderEventPhotos(eventForm.elements.id.value);
 });
+eventPhotoUploadButton.addEventListener("click", uploadEventPhotoImmediately);
 
 document.querySelectorAll("[data-admin-tab]").forEach((button) => {
   button.addEventListener("click", () => {

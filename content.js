@@ -409,7 +409,7 @@
     if (document.querySelector(".gallery-grid") || document.querySelector("#event-photo-carousel")) {
       const { data, error } = await client
         .from("gallery_images")
-        .select("id,event_id,caption,alt_text,image_url,image_path,sort_order,events(slug)")
+        .select("id,event_id,is_published,caption,alt_text,image_url,image_path,sort_order,events(slug)")
         .eq("is_published", true)
         .order("sort_order", { ascending: true });
       if (error) console.error("Could not load event photos from Supabase:", error.message);

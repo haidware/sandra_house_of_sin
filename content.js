@@ -355,14 +355,36 @@
       flow.replaceWith(writeUp);
     }
 
-    const hotelList = document.querySelector(".includes-grid article:nth-child(2) ul");
-    if (hotelList) {
-      const locationItem = hotelList.children[1];
-      if (locationItem) locationItem.textContent = `Event location: ${event.location || "Undisclosed"}`;
-      const hotelItem = hotelList.children[2];
-      if (hotelItem) hotelItem.textContent = event.hotel_name
+    const infoCardContainer = document.querySelector(".includes-grid");
+    const infoCards = event.info_cards;
+    if (infoCardContainer && Array.isArray(infoCards) && infoCards.length === 3
+      && infoCards.every((card) => card && typeof card.title === "string" && Array.isArray(card.items))) {
+      const hotelDetails = event.hotel_name
         ? `Hotel: ${event.hotel_name}`
         : "Hotel details are shared with confirmed guests";
+      infoCardContainer.replaceChildren(...infoCards.map((card) => {
+        const article = element("article");
+        article.append(element("p", "kicker", card.title));
+        const list = element("ul");
+        card.items.filter((item) => typeof item === "string" && item.trim()).forEach((item) => {
+          const itemText = item
+            .replace(/\{location\}/g, event.location || "Undisclosed")
+            .replace(/\{hotel_details\}/g, hotelDetails);
+          list.append(element("li", "", itemText));
+        });
+        article.append(list);
+        return article;
+      }));
+    } else {
+      const hotelList = document.querySelector(".includes-grid article:nth-child(2) ul");
+      if (hotelList) {
+        const locationItem = hotelList.children[1];
+        if (locationItem) locationItem.textContent = `Event location: ${event.location || "Undisclosed"}`;
+        const hotelItem = hotelList.children[2];
+        if (hotelItem) hotelItem.textContent = event.hotel_name
+          ? `Hotel: ${event.hotel_name}`
+          : "Hotel details are shared with confirmed guests";
+      }
     }
 
     if (hero && pagePackages) renderPackageCards(pagePackages, event, packages);

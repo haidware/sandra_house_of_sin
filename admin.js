@@ -17,6 +17,57 @@ let eventsCache = [];
 let galleryCache = [];
 let currentEventImage = { url: "", path: "" };
 let slugWasEdited = false;
+const defaultInfoCards = [
+  {
+    title: "ROLES & ETIQUETTE",
+    items: [
+      "Adults 18+ only",
+      "Consent is required for every interaction",
+      "Respect boundaries and privacy",
+      "No pressure; participation is your choice"
+    ]
+  },
+  {
+    title: "ENTRY & LOCATION",
+    items: [
+      "Event gate fee included",
+      "Event location: {location}",
+      "{hotel_details}",
+      "Adults 18+ only"
+    ]
+  },
+  {
+    title: "WHAT TO EXPECT",
+    items: [
+      "A hosted welcome from Sandra",
+      "Live entertainment and music",
+      "Time to meet, dance and celebrate",
+      "Respect, consent and privacy"
+    ]
+  }
+];
+const infoCardKeys = ["roles", "entry", "expectations"];
+
+function setInfoCards(cards) {
+  infoCardKeys.forEach((key, index) => {
+    const card = Array.isArray(cards) ? cards[index] : null;
+    const fallback = defaultInfoCards[index];
+    eventForm.elements[`info_${key}_title`].value =
+      typeof card?.title === "string" ? card.title : fallback.title;
+    eventForm.elements[`info_${key}_items`].value =
+      Array.isArray(card?.items) ? card.items.join("\n") : fallback.items.join("\n");
+  });
+}
+
+function readInfoCards() {
+  return infoCardKeys.map((key) => ({
+    title: eventForm.elements[`info_${key}_title`].value.trim(),
+    items: eventForm.elements[`info_${key}_items`].value
+      .split(/\r?\n/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+  }));
+}
 
 function showNotice(message, type) {
   adminNotice.textContent = message;
@@ -118,6 +169,7 @@ function addPackageRow(packageData) {
 
 function resetEventForm() {
   eventForm.reset();
+  setInfoCards();
   eventForm.elements.id.value = "";
   eventForm.elements.sort_order.value = String(eventsCache.length + 1);
   eventForm.elements.is_published.checked = true;
@@ -240,6 +292,7 @@ async function selectEvent(eventId) {
   eventForm.elements.event_date.value = event.event_date || "";
   eventForm.elements.summary.value = event.summary || "";
   eventForm.elements.write_up.value = event.write_up || "";
+  setInfoCards(event.info_cards);
   eventForm.elements.hotel_name.value = event.hotel_name || "";
   eventForm.elements.location.value = event.location || "";
   eventForm.elements.hotel_booking_url.value = event.hotel_booking_url || "";
@@ -310,8 +363,13 @@ async function saveEvent(event) {
   const title = String(formData.get("title") || "").trim();
   const slug = slugify(String(formData.get("slug") || ""));
   const packages = readPackages();
+  const infoCards = readInfoCards();
   if (!title || !slug) {
     showNotice("Enter an event name and a valid page slug.", "error");
+    return;
+  }
+  if (infoCards.some((card) => !card.title || !card.items.length)) {
+    showNotice("Each event information card needs a heading and at least one bullet point.", "error");
     return;
   }
   if (packages.some((item) =>
@@ -334,6 +392,7 @@ async function saveEvent(event) {
       event_date: String(formData.get("event_date") || "") || null,
       summary: String(formData.get("summary") || "").trim(),
       write_up: String(formData.get("write_up") || "").trim(),
+      info_cards: infoCards,
       hotel_name: String(formData.get("hotel_name") || "").trim(),
       location: String(formData.get("location") || "").trim(),
       hotel_booking_url: String(formData.get("hotel_booking_url") || "").trim(),

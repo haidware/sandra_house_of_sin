@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=20261211">
-  <link rel="stylesheet" href="admin.css?v=20261211">
+  <link rel="stylesheet" href="admin.css?v=20261213">
 </head>
 <body class="inner-page admin-page">
   <header class="nav-wrap">
@@ -32,7 +32,7 @@
     <section class="admin-setup" id="admin-setup" hidden>
       <h2>Admin setup required</h2>
       <p>Set <code>VITE_SUPABASE_URL</code>, <code>VITE_SUPABASE_ANON_KEY</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>, <code>SUPER_USER_NAME</code> and <code>SUPER_USER_PASS_KEY</code> in your Railway service's Variables tab, then redeploy.</p>
-      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run <code>supabase/migrations/20261203000000_site_content_admin.sql</code> first, then <code>supabase/migrations/20261204000000_event_calendar_redesign.sql</code>, <code>supabase/migrations/20261205000000_event_photo_gallery.sql</code> and <code>supabase/migrations/20261206000000_event_ticketing.sql</code>.</p>
+      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run <code>supabase/migrations/20261203000000_site_content_admin.sql</code> first, then <code>supabase/migrations/20261204000000_event_calendar_redesign.sql</code>, <code>supabase/migrations/20261205000000_event_photo_gallery.sql</code>, <code>supabase/migrations/20261206000000_event_ticketing.sql</code> and <code>supabase/migrations/20261207000000_editable_event_info_cards.sql</code>.</p>
     </section>
 
     <form class="admin-login" id="login-form" hidden>
@@ -80,6 +80,29 @@
               <label class="admin-check"><input name="is_featured" type="checkbox"> Feature on the homepage</label>
               <label class="admin-check"><input name="is_published" type="checkbox" checked> Publish this event</label>
             </div>
+            <section class="event-info-cards-editor" aria-labelledby="event-info-cards-title">
+              <div class="admin-list-heading">
+                <div><p class="kicker">EVENT PAGE DETAILS</p><h3 id="event-info-cards-title">Information cards</h3></div>
+              </div>
+              <p class="admin-empty">Edit the headings and bullet points shown on the event page. Put one point per line. In Entry & Location, use <code>{location}</code> and <code>{hotel_details}</code> to insert the event's location and hotel information.</p>
+              <div class="event-info-card-grid">
+                <fieldset class="event-info-card">
+                  <legend>Roles & etiquette</legend>
+                  <label>Heading<input name="info_roles_title" required maxlength="80"></label>
+                  <label>Bullet points<textarea name="info_roles_items" rows="5" required maxlength="2400"></textarea></label>
+                </fieldset>
+                <fieldset class="event-info-card">
+                  <legend>Entry & location</legend>
+                  <label>Heading<input name="info_entry_title" required maxlength="80"></label>
+                  <label>Bullet points<textarea name="info_entry_items" rows="5" required maxlength="2400"></textarea></label>
+                </fieldset>
+                <fieldset class="event-info-card">
+                  <legend>What to expect</legend>
+                  <label>Heading<input name="info_expectations_title" required maxlength="80"></label>
+                  <label>Bullet points<textarea name="info_expectations_items" rows="5" required maxlength="2400"></textarea></label>
+                </fieldset>
+              </div>
+            </section>
             <section class="event-photo-editor" aria-labelledby="event-photo-editor-title">
               <div class="admin-list-heading">
                 <div><p class="kicker">EVENT SLIDESHOW</p><h3 id="event-photo-editor-title">Event photos</h3></div>
@@ -144,7 +167,7 @@
       </section>
     </section>
   </main>
-  <script src="admin.js?v=20261211"></script>
+  <script src="admin.js?v=20261213"></script>
   <script src="admin-tickets.js?v=20261211"></script>
 </body>
 </html>

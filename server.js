@@ -224,11 +224,33 @@ function validSortOrder(value) {
   return Number.isSafeInteger(value) && value >= 0 && value <= 100000;
 }
 
+function validateInfoCards(cards) {
+  if (!Array.isArray(cards) || cards.length !== 3) {
+    throw new HttpError(400, "Provide all three event information cards.");
+  }
+  return cards.map((card) => {
+    if (!card || typeof card !== "object" || Array.isArray(card)) {
+      throw new HttpError(400, "Each event information card needs valid details.");
+    }
+    const title = typeof card.title === "string" ? card.title.trim() : "";
+    if (!title || title.length > 80 || !Array.isArray(card.items)
+      || card.items.length < 1 || card.items.length > 8) {
+      throw new HttpError(400, "Each event information card needs a heading and 1 to 8 bullet points.");
+    }
+    const items = card.items.map((item) => typeof item === "string" ? item.trim() : "");
+    if (items.some((item) => !item || item.length > 300)) {
+      throw new HttpError(400, "Event information bullet points must be 1 to 300 characters.");
+    }
+    return { title, items };
+  });
+}
+
 function validateEventInput(body) {
   if (!body || typeof body !== "object" || !body.event || typeof body.event !== "object") {
     throw new HttpError(400, "Event details are required.");
   }
   const input = body.event;
+  const infoCards = validateInfoCards(input.info_cards);
   const title = typeof input.title === "string" ? input.title.trim() : "";
   const slug = typeof input.slug === "string" ? slugify(input.slug) : "";
   const eventDate = input.event_date || null;
@@ -314,6 +336,7 @@ function validateEventInput(body) {
       event_date: eventDate,
       summary: input.summary.trim(),
       write_up: input.write_up.trim(),
+      info_cards: infoCards,
       hotel_name: input.hotel_name.trim(),
       location: input.location.trim(),
       hotel_booking_url: input.hotel_booking_url.trim(),

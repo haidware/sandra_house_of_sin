@@ -28,10 +28,15 @@
     const image = document.querySelector("#event-photo-image");
     const caption = document.querySelector("#event-photo-caption");
     const counter = document.querySelector("#event-photo-counter");
+    const expandButton = document.querySelector("#event-photo-expand");
+    const lightbox = document.querySelector("#event-photo-lightbox");
+    const lightboxImage = document.querySelector("#event-photo-lightbox-image");
+    const lightboxCaption = document.querySelector("#event-photo-lightbox-caption");
     const section = carousel && carousel.closest(".event-photo-section");
     const controls = carousel && carousel.querySelector(".event-photo-controls");
     const dots = carousel && carousel.querySelector(".event-photo-dots");
-    if (!carousel || !image || !caption || !counter || !section || !controls || !dots) return;
+    if (!carousel || !image || !caption || !counter || !expandButton || !lightbox
+      || !lightboxImage || !lightboxCaption || !section || !controls || !dots) return;
 
     const photos = slides.filter((photo) => photo.image_url).slice(0, 5);
     dots.replaceChildren();
@@ -53,6 +58,7 @@
       const photo = state.photos[state.activeIndex];
       image.src = photo.image_url;
       image.alt = photo.alt_text || photo.caption || "Event photo";
+      expandButton.setAttribute("aria-label", `Expand event photo: ${image.alt}`);
       caption.textContent = photo.caption || "";
       counter.textContent = `${state.activeIndex + 1} / ${state.photos.length}`;
       dots.querySelectorAll("[data-event-photo-goto]").forEach((dot, index) => {
@@ -72,6 +78,22 @@
           show(state.activeIndex + Number(button.dataset.eventPhotoStep));
         } else if (button.hasAttribute("data-event-photo-goto")) {
           show(Number(button.dataset.eventPhotoGoto));
+        }
+      });
+      expandButton.addEventListener("click", () => {
+        lightboxImage.src = image.currentSrc || image.src;
+        lightboxImage.alt = image.alt;
+        lightboxCaption.textContent = caption.textContent;
+        lightboxCaption.hidden = !caption.textContent;
+        lightbox.showModal();
+      });
+      lightbox.addEventListener("click", (event) => {
+        if (event.target === lightbox) lightbox.close();
+      });
+      lightbox.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          lightbox.close();
         }
       });
       carousel.dataset.controlsReady = "true";

@@ -697,10 +697,25 @@ body.inner-page { background: #090a0d; color: #f4f1e8; }
 }
 .event-photo-stage::after {
   position: absolute;
+  z-index: 1;
   inset: 62% 0 0;
   content: "";
   background: linear-gradient(0deg, rgba(0,0,0,.8), transparent);
   pointer-events: none;
+}
+.event-photo-expand {
+  position: relative;
+  display: grid;
+  width: 100%;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.event-photo-expand:focus-visible {
+  outline: 3px solid #d3b56f;
+  outline-offset: -4px;
 }
 .event-photo-stage img {
   width: 100%;
@@ -708,9 +723,25 @@ body.inner-page { background: #090a0d; color: #f4f1e8; }
   object-fit: contain;
   transition: opacity .2s ease;
 }
+.event-photo-expand-icon {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  left: 14px;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.55);
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(0,0,0,.72);
+  font-size: 23px;
+  line-height: 1;
+}
 .event-photo-caption {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   left: 24px;
   bottom: 14px;
   margin: 0;
@@ -719,7 +750,7 @@ body.inner-page { background: #090a0d; color: #f4f1e8; }
 }
 .event-photo-counter {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   top: 16px;
   right: 16px;
   padding: 8px 11px;
@@ -727,6 +758,49 @@ body.inner-page { background: #090a0d; color: #f4f1e8; }
   background: rgba(0,0,0,.7);
   font-size: 12px;
   letter-spacing: .12em;
+}
+.event-photo-lightbox {
+  width: min(96vw, 1200px);
+  height: min(94vh, 1000px);
+  height: min(94dvh, 1000px);
+  max-width: none;
+  max-height: none;
+  padding: clamp(14px, 2vw, 26px);
+  border: 1px solid rgba(211,181,111,.6);
+  color: #f4f1e8;
+  background: #101114;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+}
+.event-photo-lightbox[open] { display: grid; }
+.event-photo-lightbox::backdrop { background: rgba(0,0,0,.92); }
+.event-photo-lightbox > form { justify-self: end; margin: 0; }
+.event-photo-lightbox-close {
+  justify-self: end;
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(255,255,255,.4);
+  border-radius: 50%;
+  color: #fff;
+  background: #1b1c21;
+  font-size: 28px;
+  line-height: 1;
+}
+.event-photo-lightbox > img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
+.event-photo-lightbox > p {
+  margin: 0;
+  color: rgba(255,255,255,.8);
+  text-align: center;
+}
+.event-photo-lightbox button:focus-visible {
+  outline: 2px solid #d3b56f;
+  outline-offset: 3px;
 }
 .event-photo-controls {
   display: flex;

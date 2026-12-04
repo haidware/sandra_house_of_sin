@@ -32,7 +32,7 @@
     <section class="admin-setup" id="admin-setup" hidden>
       <h2>Admin setup required</h2>
       <p>Set <code>VITE_SUPABASE_URL</code>, <code>VITE_SUPABASE_ANON_KEY</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>, <code>SUPER_USER_NAME</code> and <code>SUPER_USER_PASS_KEY</code> in your Railway service's Variables tab, then redeploy.</p>
-      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run <code>supabase/migrations/20261203000000_site_content_admin.sql</code> first, then <code>supabase/migrations/20261204000000_event_calendar_redesign.sql</code> to create the content tables, event calendar fields and media bucket.</p>
+      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run <code>supabase/migrations/20261203000000_site_content_admin.sql</code> first, then <code>supabase/migrations/20261204000000_event_calendar_redesign.sql</code> to create the event calendar, and finally <code>supabase/migrations/20261205000000_event_photo_gallery.sql</code> to add the supplied event poster to the gallery.</p>
     </section>
 
     <form class="admin-login" id="login-form" hidden>
@@ -91,6 +91,7 @@
         <div class="admin-content-grid gallery-admin-grid">
           <form class="admin-form" id="gallery-form">
             <div class="admin-form-heading"><div><p class="kicker">PHOTO LIBRARY</p><h2>Add gallery image</h2></div></div>
+            <p class="admin-empty">To add photos to an event's five-image slideshow, choose that event under Related event. Unassigned photos are shared event imagery.</p>
             <div class="admin-fields">
               <label>Caption<input name="caption" maxlength="160" required></label>
               <label>Related event<select name="event_id"><option value="">General gallery</option></select></label>

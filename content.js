@@ -1,6 +1,6 @@
 (function () {
   const client = window.sandraSupabase;
-  if (!client) return;
+  const eventPhotoStates = new WeakMap();
 
   const eventUrl = (event) => `a-night-with-sandra.html?event=${encodeURIComponent(event.slug)}`;
   const bookingUrl = (event, item) =>
@@ -18,6 +18,13 @@
     ? new Date(`${value}T00:00:00`).toLocaleDateString("en-NG", { dateStyle: "long" })
     : "";
   const priceLabel = (value) => `₦${Number(value).toLocaleString("en-NG")}`;
+  const defaultEventSlides = [
+    { image_url: "assets/strippers-night-with-sandra.png", alt_text: "The Night with Sandra and friends event poster", caption: "The Night with Sandra — Premium encounter" },
+    { image_url: "assets/a-night-with-sandra-poster.png", alt_text: "Sandra's House of Sin event poster", caption: "A night at Sandra's House of Sin" },
+    { image_url: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1400&q=85", alt_text: "Guests enjoying a live music event", caption: "Live music and entertainment" },
+    { image_url: "https://images.unsplash.com/photo-1524368535928-5b5e00ddc76b?auto=format&fit=crop&w=1400&q=85", alt_text: "Event lights and dancing guests", caption: "Dance and celebrate" },
+    { image_url: "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1400&q=85", alt_text: "Guests celebrating at a night event", caption: "Make the night yours" }
+  ];
 
   function element(tag, className, text) {
     const node = document.createElement(tag);
@@ -25,6 +32,50 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
+
+  function setEventPhotoSlides(slides) {
+    const carousel = document.querySelector("#event-photo-carousel");
+    const image = document.querySelector("#event-photo-image");
+    const caption = document.querySelector("#event-photo-caption");
+    const counter = document.querySelector("#event-photo-counter");
+    if (!carousel || !image || !caption || !counter) return;
+
+    const photos = slides.slice(0, 5);
+    if (photos.length !== 5) throw new Error("The event photo carousel must contain five images.");
+    eventPhotoStates.set(carousel, { photos, activeIndex: 0 });
+    const show = (nextIndex) => {
+      const state = eventPhotoStates.get(carousel);
+      state.activeIndex = (nextIndex + state.photos.length) % state.photos.length;
+      const photo = state.photos[state.activeIndex];
+      image.src = photo.image_url;
+      image.alt = photo.alt_text || photo.caption || "Event photo";
+      caption.textContent = photo.caption || "";
+      counter.textContent = `${state.activeIndex + 1} / ${state.photos.length}`;
+      carousel.querySelectorAll("[data-event-photo-goto]").forEach((dot, index) => {
+        const active = index === state.activeIndex;
+        dot.classList.toggle("is-active", active);
+        dot.setAttribute("aria-pressed", String(active));
+      });
+    };
+
+    if (!carousel.dataset.controlsReady) {
+      carousel.querySelectorAll("[data-event-photo-step]").forEach((button) => {
+        button.addEventListener("click", () => {
+          show(eventPhotoStates.get(carousel).activeIndex + Number(button.dataset.eventPhotoStep));
+        });
+      });
+      carousel.querySelectorAll("[data-event-photo-goto]").forEach((dot) => {
+        dot.addEventListener("click", () => show(Number(dot.dataset.eventPhotoGoto)));
+      });
+      carousel.dataset.controlsReady = "true";
+    }
+
+    show(0);
+    carousel.dataset.slideCount = String(photos.length);
+  }
+
+  setEventPhotoSlides(defaultEventSlides);
+  if (!client) return;
 
   async function getPublishedEvents() {
     const { data, error } = await client
@@ -184,7 +235,7 @@
     return data;
   }
 
-  async function renderEventDetail(defaultEvent) {
+  async function renderEventDetail(defaultEvent, galleryImages) {
     const hero = document.querySelector(".event-detail-hero");
     const pagePackages = document.querySelector(".package-cards");
     if (!hero && !pagePackages) return;
@@ -197,6 +248,27 @@
 
     const packages = await getEventPackages(event.id);
     if (!packages) return;
+
+    const eventImages = (galleryImages || []).filter((image) =>
+      image.is_published && image.event_id === event.id
+    );
+    const generalImages = (galleryImages || []).filter((image) =>
+      image.is_published && !image.event_id
+    );
+    const uniqueImages = new Map();
+    [
+      ...eventImages,
+      ...(event.image_url
+        ? [{ image_url: event.image_url, alt_text: `${event.title} event image`, caption: event.title }]
+        : []),
+      ...generalImages,
+      ...defaultEventSlides
+    ].forEach((image) => {
+      if (image.image_url && !uniqueImages.has(image.image_url)) {
+        uniqueImages.set(image.image_url, image);
+      }
+    });
+    setEventPhotoSlides(Array.from(uniqueImages.values()).slice(0, 5));
 
     if (hero) {
       const image = hero.querySelector("img");
@@ -323,19 +395,22 @@
     renderHome(events);
     renderEventsList(events);
 
-    const galleryGrid = document.querySelector(".gallery-grid");
-    if (galleryGrid) {
-      const { data: images, error } = await client
+    let galleryImages = [];
+    if (document.querySelector(".gallery-grid") || document.querySelector("#event-photo-carousel")) {
+      const { data, error } = await client
         .from("gallery_images")
         .select("id,event_id,caption,alt_text,image_url,image_path,sort_order,events(slug)")
         .eq("is_published", true)
         .order("sort_order", { ascending: true });
-      if (error) console.error("Could not load gallery images from Supabase:", error.message);
-      else renderGallery(images || []);
+      if (error) console.error("Could not load event photos from Supabase:", error.message);
+      else galleryImages = data || [];
     }
 
+    const galleryGrid = document.querySelector(".gallery-grid");
+    if (galleryGrid) renderGallery(galleryImages);
+
     const featuredEvent = events.find((event) => event.is_featured) || events[0];
-    await renderEventDetail(featuredEvent);
+    await renderEventDetail(featuredEvent, galleryImages);
     await renderBooking(featuredEvent);
   }
 

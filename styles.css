@@ -672,3 +672,91 @@ body.inner-page { background: #090a0d; color: #f4f1e8; }
   .party-calendar { min-width: 680px; }
   #hotel-booking-link { margin: 10px 0 0; }
 }
+
+.event-photo-section {
+  color: #f4f1e8;
+  background: #101114;
+}
+.event-photo-section > .container > .kicker { color: #d3b56f; }
+.event-photo-section h2 {
+  margin: 0 0 36px;
+  font: 400 clamp(44px, 5vw, 68px)/.96 "Italiana", serif;
+}
+.event-photo-section h2 em { color: #d3b56f; }
+.event-photo-carousel { width: min(100%, 1040px); margin: 0 auto; }
+.event-photo-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 300px;
+  overflow: hidden;
+  border: 1px solid rgba(211,181,111,.34);
+  background: #050507;
+}
+.event-photo-stage::after {
+  position: absolute;
+  inset: 62% 0 0;
+  content: "";
+  background: linear-gradient(0deg, rgba(0,0,0,.8), transparent);
+  pointer-events: none;
+}
+.event-photo-stage img {
+  width: 100%;
+  height: clamp(300px, 56vw, 580px);
+  object-fit: contain;
+  transition: opacity .2s ease;
+}
+.event-photo-caption {
+  position: absolute;
+  z-index: 1;
+  left: 24px;
+  bottom: 14px;
+  margin: 0;
+  color: #fff;
+  font-size: 14px;
+}
+.event-photo-counter {
+  position: absolute;
+  z-index: 1;
+  top: 16px;
+  right: 16px;
+  padding: 8px 11px;
+  color: #fff;
+  background: rgba(0,0,0,.7);
+  font-size: 12px;
+  letter-spacing: .12em;
+}
+.event-photo-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 22px;
+  margin-top: 20px;
+}
+.event-photo-dots { display: flex; align-items: center; gap: 9px; }
+.event-photo-dots button {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.55);
+  border-radius: 50%;
+  background: transparent;
+}
+.event-photo-dots button.is-active {
+  width: 24px;
+  border-color: #d3b56f;
+  border-radius: 10px;
+  background: #d3b56f;
+}
+.event-photo-dots button:focus-visible, .event-photo-controls .feature-arrow:focus-visible {
+  outline: 2px solid #d3b56f;
+  outline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  .event-photo-section h2 { margin-bottom: 24px; }
+  .event-photo-stage { min-height: 230px; }
+  .event-photo-stage img { height: 280px; }
+  .event-photo-caption { left: 14px; bottom: 10px; max-width: 75%; font-size: 12px; }
+  .event-photo-controls { gap: 15px; }
+}

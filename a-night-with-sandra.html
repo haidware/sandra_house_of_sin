@@ -5,7 +5,7 @@
   <title>Night With Sandra and Friends | Sandra's House of Sin</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261213">
+  <link rel="stylesheet" href="styles.css?v=20261214">
 </head>
 <body class="inner-page">
   <header class="nav-wrap"><nav class="nav"><a class="brand" href="index.html"><img class="brand-logo" src="assets/sandras-house-of-sin-logo.png" alt="Sandra's House of Sin"></a><button class="menu-toggle" type="button" aria-expanded="false"><span></span><span></span></button><div class="nav-links"><a href="gallery.html">Gallery</a><a href="events.html">Events</a><a href="mailto:hello@sandrashouseofsin.com">Contact</a></div><a class="nav-cta" href="#event-packages">Book now ↗</a></nav></header>
@@ -37,8 +37,15 @@
       <form method="dialog">
         <button class="event-photo-lightbox-close" type="submit" aria-label="Close expanded photo">×</button>
       </form>
-      <img id="event-photo-lightbox-image" alt="">
-      <p id="event-photo-lightbox-caption"></p>
+      <div class="event-photo-lightbox-frame">
+        <button class="event-photo-lightbox-nav" type="button" data-lightbox-step="-1" aria-label="Previous expanded event photo">←</button>
+        <img id="event-photo-lightbox-image" alt="">
+        <button class="event-photo-lightbox-nav" type="button" data-lightbox-step="1" aria-label="Next expanded event photo">→</button>
+      </div>
+      <div class="event-photo-lightbox-footer">
+        <p id="event-photo-lightbox-caption"></p>
+        <span id="event-photo-lightbox-counter" aria-live="polite"></span>
+      </div>
     </dialog>
     <section class="event-flow-section section" id="event-flow">
       <div class="container"><p class="kicker">THE NIGHT, STEP BY STEP</p><h2>Three moments.<br /><em>One unforgettable night.</em></h2>
@@ -85,6 +92,6 @@
   <script src="supabase-config.js"></script>
   <script src="supabase-client.js"></script>
   <script src="script.js?v=20261211"></script>
-  <script src="content.js?v=20261213"></script>
+  <script src="content.js?v=20261214"></script>
 </body>
 </html>

@@ -32,11 +32,14 @@
     const lightbox = document.querySelector("#event-photo-lightbox");
     const lightboxImage = document.querySelector("#event-photo-lightbox-image");
     const lightboxCaption = document.querySelector("#event-photo-lightbox-caption");
+    const lightboxCounter = document.querySelector("#event-photo-lightbox-counter");
+    const lightboxNavigation = lightbox && lightbox.querySelectorAll("[data-lightbox-step]");
     const section = carousel && carousel.closest(".event-photo-section");
     const controls = carousel && carousel.querySelector(".event-photo-controls");
     const dots = carousel && carousel.querySelector(".event-photo-dots");
     if (!carousel || !image || !caption || !counter || !expandButton || !lightbox
-      || !lightboxImage || !lightboxCaption || !section || !controls || !dots) return;
+      || !lightboxImage || !lightboxCaption || !lightboxCounter || !lightboxNavigation.length
+      || !section || !controls || !dots) return;
 
     const photos = slides.filter((photo) => photo.image_url).slice(0, 5);
     dots.replaceChildren();
@@ -61,6 +64,11 @@
       expandButton.setAttribute("aria-label", `Expand event photo: ${image.alt}`);
       caption.textContent = photo.caption || "";
       counter.textContent = `${state.activeIndex + 1} / ${state.photos.length}`;
+      lightboxImage.src = image.src;
+      lightboxImage.alt = image.alt;
+      lightboxCaption.textContent = caption.textContent;
+      lightboxCaption.hidden = !caption.textContent;
+      lightboxCounter.textContent = counter.textContent;
       dots.querySelectorAll("[data-event-photo-goto]").forEach((dot, index) => {
         const active = index === state.activeIndex;
         dot.classList.toggle("is-active", active);
@@ -81,24 +89,48 @@
         }
       });
       expandButton.addEventListener("click", () => {
-        lightboxImage.src = image.currentSrc || image.src;
-        lightboxImage.alt = image.alt;
-        lightboxCaption.textContent = caption.textContent;
-        lightboxCaption.hidden = !caption.textContent;
         lightbox.showModal();
       });
       lightbox.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-lightbox-step]");
+        if (button) {
+          const state = eventPhotoStates.get(carousel);
+          if (state) show(state.activeIndex + Number(button.dataset.lightboxStep));
+          return;
+        }
         if (event.target === lightbox) lightbox.close();
       });
       lightbox.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
           event.preventDefault();
           lightbox.close();
+        } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault();
+          const state = eventPhotoStates.get(carousel);
+          if (state) show(state.activeIndex + (event.key === "ArrowLeft" ? -1 : 1));
         }
+      });
+      let swipeStartX = null;
+      lightbox.addEventListener("pointerdown", (event) => {
+        if (event.pointerType === "touch") swipeStartX = event.clientX;
+      });
+      lightbox.addEventListener("pointerup", (event) => {
+        if (swipeStartX === null) return;
+        const distance = event.clientX - swipeStartX;
+        swipeStartX = null;
+        if (Math.abs(distance) < 50) return;
+        const state = eventPhotoStates.get(carousel);
+        if (state) show(state.activeIndex + (distance < 0 ? 1 : -1));
+      });
+      lightbox.addEventListener("pointercancel", () => {
+        swipeStartX = null;
       });
       carousel.dataset.controlsReady = "true";
     }
 
+    lightboxNavigation.forEach((button) => {
+      button.hidden = photos.length < 2;
+    });
     photos.forEach((photo, index) => {
       const dot = element("button");
       dot.type = "button";

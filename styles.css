@@ -254,6 +254,8 @@ footer { background: #080707; color: white; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .pay-button { width: 100%; margin-top: 5px; }
 .secure-note { margin: 0; text-align: center; color: #665f55; font-size: 12px; }
+.secure-note.is-error { color: #b42332; }
+.secure-note.is-success { color: #147a49; }
 .selected-package { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 16px; margin-bottom: 16px; padding: 12px 14px; background: #dfd4c3; border-left: 3px solid #a70f1e; }
 .selected-package span { font-size: 9px; text-transform: uppercase; letter-spacing: .12em; }
 .selected-package strong { font-family: "Italiana", serif; font-size: 18px; }

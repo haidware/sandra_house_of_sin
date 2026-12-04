@@ -363,6 +363,7 @@
     const packages = await getEventPackages(event.id);
     if (!packages || !packages.length) return;
 
+    form.dataset.eventSlug = event.slug;
     const packageList = form.querySelector(".package-radio-list");
     packageList.replaceChildren(...packages.map((item, index) => {
       const label = element("label");
@@ -389,7 +390,8 @@
       if (value) value.textContent = event.hotel_name;
     }
 
-    const requestedPackage = window.location.hash.replace("#package-", "");
+    const requestedPackage = new URLSearchParams(window.location.search).get("package")
+      || window.location.hash.replace("#package-", "");
     if (requestedPackage) window.selectBookingPackage(requestedPackage);
     else window.updateBookingSummary();
   }

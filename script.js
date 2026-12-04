@@ -65,6 +65,7 @@ const summaryPackage = document.querySelector("#summary-package");
 const summaryTotal = document.querySelector("#summary-total");
 const summaryCheckoutTotal = document.querySelector("#summary-checkout-total");
 const payButton = document.querySelector("#pay-button");
+const paymentStatus = document.querySelector("#payment-status");
 
 function updateSummary() {
   const packageRadios = document.querySelectorAll('input[name="package"]');
@@ -104,45 +105,91 @@ updateSummary();
 
 const bookingForm = document.querySelector("#booking-form");
 if (bookingForm) {
-  bookingForm.addEventListener("submit", (event) => {
+  const setPaymentStatus = (message, type = "") => {
+    if (!paymentStatus) return;
+    paymentStatus.textContent = message;
+    paymentStatus.classList.toggle("is-error", type === "error");
+    paymentStatus.classList.toggle("is-success", type === "success");
+  };
+
+  async function verifyPaymentRedirect() {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("payment") !== "verify") return;
+    const reference = url.searchParams.get("reference") || url.searchParams.get("trxref");
+    if (!reference) {
+      setPaymentStatus("No payment reference was returned. If you paid, contact us for help.", "error");
+      return;
+    }
+
+    if (payButton) payButton.disabled = true;
+    setPaymentStatus("Verifying your Paystack payment…");
+    try {
+      const response = await fetch("/api/payments/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reference })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not verify the payment.");
+      if (!result.verified) {
+        setPaymentStatus("Paystack has not confirmed this payment yet. Please contact us with your payment reference.", "error");
+        return;
+      }
+
+      setPaymentStatus(
+        `Payment confirmed: ${result.package_name} for ${result.event_title}.`,
+        "success"
+      );
+      url.searchParams.delete("payment");
+      url.searchParams.delete("reference");
+      url.searchParams.delete("trxref");
+      window.history.replaceState({}, "", url);
+    } catch (error) {
+      setPaymentStatus(error.message, "error");
+    } finally {
+      if (payButton) payButton.disabled = false;
+    }
+  }
+
+  bookingForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const data = new FormData(bookingForm);
-    const name = data.get("name");
-    const email = data.get("email");
-    const phone = data.get("phone");
-    const selected = document.querySelector('input[name="package"]:checked');
-    const total = Number(selected.dataset.price);
-
-    const paystackPublicKey = "pk_test_REPLACE_WITH_YOUR_PUBLIC_KEY";
-    if (paystackPublicKey.includes("REPLACE")) {
-      alert(`Thanks, ${name}. Your booking details are ready. Add the Paystack public key to script.js to enable live payments.`);
-      return;
-    }
-    if (!window.PaystackPop) {
-      alert("The Paystack checkout could not load. Please check your connection and try again.");
+    const selected = bookingForm.querySelector('input[name="package"]:checked');
+    const eventSlug = new URLSearchParams(window.location.search).get("event")
+      || bookingForm.dataset.eventSlug;
+    if (!eventSlug || !selected || !selected.dataset.packageSlug) {
+      setPaymentStatus("Choose an available event package before continuing.", "error");
       return;
     }
 
-    const handler = window.PaystackPop.setup({
-      key: paystackPublicKey,
-      email,
-      amount: total * 100,
-      currency: "NGN",
-      metadata: {
-        custom_fields: [
-          { display_name: "Full Name", variable_name: "full_name", value: name },
-          { display_name: "Phone Number", variable_name: "phone_number", value: phone },
-          { display_name: "Preferred Date", variable_name: "preferred_date", value: data.get("date") },
-          { display_name: "Package", variable_name: "package", value: selected.value }
-        ]
-      },
-      callback: () => {
-        alert("Payment successful. Sandra's House of Sin will contact you to confirm the booking.");
-        bookingForm.reset();
-        updateSummary();
-      },
-      onClose: () => {}
-    });
-    handler.openIframe();
+    if (payButton) payButton.disabled = true;
+    setPaymentStatus("Connecting to secure Paystack checkout…");
+    try {
+      const response = await fetch("/api/payments/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event_slug: eventSlug,
+          package_slug: selected.dataset.packageSlug,
+          name: data.get("name"),
+          email: data.get("email"),
+          phone: data.get("phone"),
+          preferred_date: data.get("date")
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not start Paystack checkout.");
+
+      const checkoutUrl = new URL(result.authorization_url);
+      if (checkoutUrl.origin !== "https://checkout.paystack.com") {
+        throw new Error("Paystack returned an invalid checkout link.");
+      }
+      window.location.assign(checkoutUrl.href);
+    } catch (error) {
+      setPaymentStatus(error.message, "error");
+      if (payButton) payButton.disabled = false;
+    }
   });
+
+  verifyPaymentRedirect();
 }

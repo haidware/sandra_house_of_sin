@@ -5,8 +5,7 @@
   <title>Book Your Night | Sandra's House of Sin</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261204">
-  <script src="https://js.paystack.co/v1/inline.js"></script>
+  <link rel="stylesheet" href="styles.css?v=20261210">
 </head>
 <body class="inner-page">
   <header class="nav-wrap"><nav class="nav"><a class="brand" href="index.html"><img class="brand-logo" src="assets/sandras-house-of-sin-logo.png" alt="Sandra's House of Sin"></a><button class="menu-toggle" type="button" aria-expanded="false"><span></span><span></span></button><div class="nav-links"><a href="gallery.html">Gallery</a><a href="events.html">Events</a><a href="mailto:hello@sandrashouseofsin.com">Contact</a></div><a class="nav-cta" href="events.html">Events ↗</a></nav></header>
@@ -22,16 +21,16 @@
           <label><input type="radio" name="package" value="Standard" data-price="60000" checked> <span><strong>Standard</strong><small>Event gate fee and hotel accommodation</small></span><b>₦60,000</b></label>
           <label><input type="radio" name="package" value="Premium" data-price="100000"> <span><strong>Premium</strong><small>Premium event package</small></span><b>₦100,000</b></label>
         </div>
-        <button class="button button-gold pay-button" id="pay-button" type="submit">Pay ₦40,000 with Paystack <span>→</span></button>
-        <p class="secure-note">🔒 Secure checkout powered by Paystack</p>
+        <button class="button button-gold pay-button" id="pay-button" type="submit">Pay ₦60,000 with Paystack <span>→</span></button>
+        <p class="secure-note" id="payment-status" role="status" aria-live="polite">🔒 Secure checkout powered by Paystack</p>
       </form>
       <aside class="booking-summary">
         <h3>Booking summary</h3>
         <div class="summary-line"><span>Event</span><strong id="summary-event">Night With Sandra and Friends</strong></div>
         <div class="summary-line" id="summary-hotel-row" hidden><span>Hotel</span><strong></strong></div>
         <div class="summary-line"><span>Package</span><strong id="summary-package">Standard</strong></div>
-        <div class="summary-line"><span>Package price</span><strong id="summary-total">₦40,000</strong></div>
-        <div class="summary-total"><span>Total</span><strong id="summary-checkout-total">₦40,000</strong></div>
+        <div class="summary-line"><span>Package price</span><strong id="summary-total">₦60,000</strong></div>
+        <div class="summary-total"><span>Total</span><strong id="summary-checkout-total">₦60,000</strong></div>
       </aside>
     </div></section>
   </main>

@@ -421,6 +421,219 @@ async function deleteStorageObject(config, objectPath) {
   }
 }
 
+function getPaymentConfig() {
+  const adminConfig = getAdminConfig();
+  const paystackSecretKey = (process.env.PAYSTACK_SECRET_KEY || "").trim();
+  return {
+    ...adminConfig,
+    paystackSecretKey,
+    paymentsConfigured: adminConfig.configured
+      && /^sk_(test|live)_[A-Za-z0-9]+$/.test(paystackSecretKey)
+  };
+}
+
+async function paystackRequest(config, resource, options = {}) {
+  let response;
+  try {
+    response = await fetch(`https://api.paystack.co/${resource}`, {
+      method: options.method || "GET",
+      headers: {
+        Authorization: `Bearer ${config.paystackSecretKey}`,
+        ...(options.body ? { "Content-Type": "application/json" } : {})
+      },
+      ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+      signal: AbortSignal.timeout(10000)
+    });
+  } catch {
+    throw new HttpError(502, "Could not reach Paystack. Please try again.");
+  }
+
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new HttpError(502, "Paystack returned an invalid response.");
+  }
+  if (!response.ok || result.status !== true || !result.data) {
+    console.error(`Paystack request failed (${response.status}).`);
+    throw new HttpError(502, "Paystack could not process the request. Please try again.");
+  }
+  return result.data;
+}
+
+function paymentMetadata(transaction) {
+  if (transaction.metadata && typeof transaction.metadata === "object") {
+    return transaction.metadata;
+  }
+  if (typeof transaction.metadata === "string") {
+    try {
+      const metadata = JSON.parse(transaction.metadata);
+      return metadata && typeof metadata === "object" ? metadata : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+async function handlePaymentApi(request, response, requestUrl) {
+  const { pathname } = requestUrl;
+  if (pathname !== "/api/payments/initialize" && pathname !== "/api/payments/verify") {
+    throw new HttpError(404, "Payment endpoint not found.");
+  }
+  if (request.method !== "POST") {
+    response.setHeader("Allow", "POST");
+    throw new HttpError(405, "Method not allowed.");
+  }
+  if (!isSameOrigin(request)) throw new HttpError(403, "This payment request was rejected.");
+
+  const config = getPaymentConfig();
+  if (!config.paymentsConfigured) {
+    throw new HttpError(
+      503,
+      "Paystack checkout is not configured. Add PAYSTACK_SECRET_KEY to the Railway service variables."
+    );
+  }
+
+  if (pathname === "/api/payments/initialize") {
+    const body = await readJsonBody(request, 8192);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new HttpError(400, "Booking details are invalid.");
+    }
+
+    const eventSlug = typeof body.event_slug === "string" ? body.event_slug : "";
+    const packageSlug = typeof body.package_slug === "string" ? body.package_slug : "";
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+    const preferredDate = typeof body.preferred_date === "string" ? body.preferred_date : "";
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)
+      || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(packageSlug)
+      || !name || name.length > 120
+      || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254
+      || !/^[+0-9 ()-]{7,32}$/.test(phone)
+      || !/^\d{4}-\d{2}-\d{2}$/.test(preferredDate)) {
+      throw new HttpError(400, "Enter valid guest, contact, and booking details.");
+    }
+
+    const eventQuery = new URLSearchParams({
+      slug: `eq.${eventSlug}`,
+      is_published: "eq.true",
+      select: "id,slug,title",
+      limit: "1"
+    });
+    const events = await supabaseRequest(config, `events?${eventQuery}`);
+    if (!events || !events.length) throw new HttpError(404, "This event is not available for booking.");
+    const event = events[0];
+
+    const packageQuery = new URLSearchParams({
+      event_id: `eq.${event.id}`,
+      slug: `eq.${packageSlug}`,
+      is_active: "eq.true",
+      select: "id,event_id,slug,name,price",
+      limit: "1"
+    });
+    const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
+    if (!packages || !packages.length) throw new HttpError(404, "This package is not available.");
+    const item = packages[0];
+    if (!Number.isSafeInteger(item.price) || item.price < 1
+      || !Number.isSafeInteger(item.price * 100)) {
+      throw new HttpError(500, "This package has an invalid payment amount.");
+    }
+
+    const origin = new URL(request.headers.origin);
+    const callbackUrl = new URL("/booking.html", origin);
+    callbackUrl.searchParams.set("event", event.slug);
+    callbackUrl.searchParams.set("payment", "verify");
+    callbackUrl.searchParams.set("package", item.slug);
+    const checkout = await paystackRequest(config, "transaction/initialize", {
+      method: "POST",
+      body: {
+        email,
+        amount: String(item.price * 100),
+        currency: "NGN",
+        callback_url: callbackUrl.href,
+        metadata: {
+          event_id: event.id,
+          event_slug: event.slug,
+          event_title: event.title,
+          package_id: item.id,
+          package_slug: item.slug,
+          package_name: item.name,
+          preferred_date: preferredDate,
+          custom_fields: [
+            { display_name: "Guest name", variable_name: "guest_name", value: name },
+            { display_name: "Phone number", variable_name: "phone_number", value: phone }
+          ]
+        }
+      }
+    });
+
+    let authorizationUrl;
+    try {
+      authorizationUrl = new URL(checkout.authorization_url);
+    } catch {
+      throw new HttpError(502, "Paystack did not return a valid checkout link.");
+    }
+    if (authorizationUrl.protocol !== "https:" || authorizationUrl.hostname !== "checkout.paystack.com") {
+      throw new HttpError(502, "Paystack did not return a valid checkout link.");
+    }
+    sendJson(response, 200, { authorization_url: authorizationUrl.href });
+    return;
+  }
+
+  const body = await readJsonBody(request, 4096);
+  const reference = typeof body.reference === "string" ? body.reference.trim() : "";
+  if (!/^[A-Za-z0-9._=-]{1,100}$/.test(reference)) {
+    throw new HttpError(400, "A valid Paystack payment reference is required.");
+  }
+
+  const transaction = await paystackRequest(
+    config,
+    `transaction/verify/${encodeURIComponent(reference)}`
+  );
+  if (transaction.status !== "success") {
+    sendJson(response, 200, { verified: false });
+    return;
+  }
+
+  const metadata = paymentMetadata(transaction);
+  if (!metadata || !/^[0-9a-f-]{36}$/i.test(metadata.event_id || "")
+    || !/^[0-9a-f-]{36}$/i.test(metadata.package_id || "")) {
+    throw new HttpError(409, "This payment could not be matched to a booking.");
+  }
+
+  const eventQuery = new URLSearchParams({
+    id: `eq.${metadata.event_id}`,
+    select: "id,slug,title",
+    limit: "1"
+  });
+  const events = await supabaseRequest(config, `events?${eventQuery}`);
+  const event = events && events[0];
+  const packageQuery = new URLSearchParams({
+    id: `eq.${metadata.package_id}`,
+    event_id: `eq.${metadata.event_id}`,
+    select: "id,slug,name,price",
+    limit: "1"
+  });
+  const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
+  const item = packages && packages[0];
+  if (!event || !item
+    || metadata.event_slug !== event.slug
+    || metadata.package_slug !== item.slug
+    || transaction.currency !== "NGN"
+    || transaction.amount !== item.price * 100) {
+    throw new HttpError(409, "The payment details do not match this booking.");
+  }
+
+  sendJson(response, 200, {
+    verified: true,
+    event_title: event.title,
+    package_name: item.name,
+    amount: item.price
+  });
+}
+
 async function handleAdminApi(request, response, requestUrl) {
   const { pathname, searchParams } = requestUrl;
 
@@ -693,6 +906,23 @@ async function handleRequest(request, response) {
     requestUrl = new URL(request.url, "http://localhost");
   } catch {
     sendText(response, 400, "Invalid request path");
+    return;
+  }
+
+  if (requestUrl.pathname.startsWith("/api/payments/")) {
+    try {
+      await handlePaymentApi(request, response, requestUrl);
+    } catch (error) {
+      const status = error instanceof HttpError ? error.status : 502;
+      if (!(error instanceof HttpError)) {
+        console.error(`Payment request failed: ${error.message}`);
+      }
+      if (!response.headersSent) {
+        sendJson(response, status, { error: error.message || "Payment request failed." });
+      } else {
+        response.destroy();
+      }
+    }
     return;
   }
 

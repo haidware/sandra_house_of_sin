@@ -157,13 +157,25 @@ function addPackageRow(packageData) {
     : "";
   inclusionsLabel.append(inclusionsInput);
 
+  const bookingUrlLabel = document.createElement("label");
+  bookingUrlLabel.className = "field-wide";
+  bookingUrlLabel.textContent = "External booking URL (optional)";
+  bookingUrlLabel.title = "Use an HTTPS link to send guests to a partner checkout for this package.";
+  const bookingUrlInput = document.createElement("input");
+  bookingUrlInput.type = "url";
+  bookingUrlInput.maxLength = 2048;
+  bookingUrlInput.placeholder = "https://...";
+  bookingUrlInput.dataset.packageBookingUrl = "";
+  bookingUrlInput.value = packageData.booking_url || "";
+  bookingUrlLabel.append(bookingUrlInput);
+
   const removeButton = document.createElement("button");
   removeButton.type = "button";
   removeButton.className = "admin-remove";
   removeButton.textContent = "Remove package";
   removeButton.addEventListener("click", () => row.remove());
 
-  row.append(nameLabel, priceLabel, descriptionLabel, inclusionsLabel, removeButton);
+  row.append(nameLabel, priceLabel, descriptionLabel, inclusionsLabel, bookingUrlLabel, removeButton);
   packageList.append(row);
 }
 
@@ -348,7 +360,16 @@ function readPackages() {
       .split(/\r?\n/)
       .map((item) => item.trim())
       .filter(Boolean);
-    return { name, slug: slugify(name), price, description, inclusions, sort_order: index + 1 };
+    const bookingUrl = row.querySelector("[data-package-booking-url]").value.trim();
+    return {
+      name,
+      slug: slugify(name),
+      price,
+      description,
+      inclusions,
+      booking_url: bookingUrl,
+      sort_order: index + 1
+    };
   });
 }
 

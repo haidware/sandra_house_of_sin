@@ -306,9 +306,25 @@ function validateEventInput(body) {
     const name = typeof item.name === "string" ? item.name.trim() : "";
     const packageSlug = slugify(name);
     const description = typeof item.description === "string" ? item.description.trim() : "";
+    const bookingUrl = typeof item.booking_url === "string" ? item.booking_url.trim() : "";
     const inclusions = item.inclusions;
     if (!name || name.length > 100 || !packageSlug || !Number.isSafeInteger(item.price) || item.price < 0) {
       throw new HttpError(400, "Each package needs a name and a whole-number price.");
+    }
+    if (typeof item.booking_url !== "undefined"
+      && (typeof item.booking_url !== "string" || item.booking_url.length > 2048)) {
+      throw new HttpError(400, `Package "${name}" has an invalid booking URL.`);
+    }
+    if (bookingUrl) {
+      let parsedBookingUrl;
+      try {
+        parsedBookingUrl = new URL(bookingUrl);
+      } catch {
+        throw new HttpError(400, `Package "${name}" must have a valid HTTPS booking URL.`);
+      }
+      if (parsedBookingUrl.protocol !== "https:") {
+        throw new HttpError(400, `Package "${name}" must have a valid HTTPS booking URL.`);
+      }
     }
     if (description.length > 180 || !Array.isArray(inclusions) || inclusions.length > 30
       || inclusions.some((inclusion) => typeof inclusion !== "string" || inclusion.length > 300)) {
@@ -320,6 +336,7 @@ function validateEventInput(body) {
       price: item.price,
       description,
       inclusions,
+      booking_url: bookingUrl,
       sort_order: index + 1
     };
   });

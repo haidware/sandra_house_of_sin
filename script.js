@@ -120,6 +120,10 @@ if (checkoutDialog && checkoutForm && packageSection) {
   packageSection.addEventListener("click", (event) => {
     const button = event.target.closest("[data-book-package]");
     if (!button) return;
+    if (button.dataset.packageBookingUrl) {
+      window.location.assign(button.dataset.packageBookingUrl);
+      return;
+    }
     selectedEventPackage = button.dataset.packageSlug;
     document.querySelector("#checkout-selection").textContent =
       `${button.dataset.packageName} · ₦${Number(button.dataset.packagePrice).toLocaleString("en-NG")}`;

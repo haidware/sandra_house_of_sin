@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=20261211">
-  <link rel="stylesheet" href="admin.css?v=20261213">
+  <link rel="stylesheet" href="admin.css?v=20261206">
 </head>
 <body class="inner-page admin-page">
   <header class="nav-wrap">
@@ -32,7 +32,7 @@
     <section class="admin-setup" id="admin-setup" hidden>
       <h2>Admin setup required</h2>
       <p>Set <code>VITE_SUPABASE_URL</code>, <code>VITE_SUPABASE_ANON_KEY</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>, <code>SUPER_USER_NAME</code> and <code>SUPER_USER_PASS_KEY</code> in your Railway service's Variables tab, then redeploy.</p>
-      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run <code>supabase/migrations/20261203000000_site_content_admin.sql</code> first, then <code>supabase/migrations/20261204000000_event_calendar_redesign.sql</code>, <code>supabase/migrations/20261205000000_event_photo_gallery.sql</code>, <code>supabase/migrations/20261206000000_event_ticketing.sql</code> and <code>supabase/migrations/20261207000000_editable_event_info_cards.sql</code>.</p>
+      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run <code>supabase/migrations/20261203000000_site_content_admin.sql</code> first, then <code>supabase/migrations/20261204000000_event_calendar_redesign.sql</code>, <code>supabase/migrations/20261205000000_event_photo_gallery.sql</code>, <code>supabase/migrations/20261206000000_event_ticketing.sql</code>, <code>supabase/migrations/20261207000000_editable_event_info_cards.sql</code>, <code>supabase/migrations/20261208000000_refresh_event_info_cards_schema.sql</code> and <code>supabase/migrations/20261209000000_package_booking_links.sql</code>.</p>
     </section>
 
     <form class="admin-login" id="login-form" hidden>
@@ -167,7 +167,7 @@
       </section>
     </section>
   </main>
-  <script src="admin.js?v=20261213"></script>
+  <script src="admin.js?v=20261206"></script>
   <script src="admin-tickets.js?v=20261211"></script>
 </body>
 </html>

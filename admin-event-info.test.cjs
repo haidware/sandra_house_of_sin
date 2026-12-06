@@ -17,6 +17,7 @@ test("admin event updates save editable information cards", async () => {
     { title: "Programme", items: ["Doors open at 8 PM"] }
   ];
   let savedEvent;
+  let savedPackages;
   Object.assign(process.env, {
     VITE_SUPABASE_URL: "https://supabase.test",
     SUPABASE_SERVICE_ROLE_KEY: "service-role-key-for-admin-test",
@@ -32,7 +33,10 @@ test("admin event updates save editable information cards", async () => {
         savedEvent = { id: eventId, ...JSON.parse(options.body) };
         return Response.json([savedEvent]);
       }
-      if (url.pathname.endsWith("/event_packages")) return Response.json([]);
+      if (url.pathname.endsWith("/event_packages")) {
+        if (options.method === "POST") savedPackages = JSON.parse(options.body);
+        return Response.json([]);
+      }
       throw new Error(`Unexpected Supabase request: ${url.pathname}`);
     }
     throw new Error(`Unexpected request: ${url.href}`);
@@ -66,21 +70,36 @@ test("admin event updates save editable information cards", async () => {
       is_published: true,
       sort_order: 1
     };
-    const saveEvent = (cards) => fetch(`${origin}/api/admin/events`, {
+    const saveEvent = (cards, packages = []) => fetch(`${origin}/api/admin/events`, {
       method: "POST",
       headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" },
-      body: JSON.stringify({ event: { ...event, info_cards: cards }, packages: [] })
+      body: JSON.stringify({ event: { ...event, info_cards: cards }, packages })
     });
 
-    const saved = await saveEvent(infoCards);
+    const packageRows = [{
+      name: "Premium",
+      price: 100000,
+      description: "Premium package",
+      inclusions: ["Event gate fee"],
+      booking_url: "https://naijarooms.com/?hotel=white-rock-hotel-suites-667e2835&event=7ed36c7d-5ad8-4695-b645-c0af2e1eb523&package=7409a29f-765b-44c3-ac63-30a63896e202"
+    }];
+    const saved = await saveEvent(infoCards, packageRows);
     const savedResult = await saved.json();
     assert.equal(saved.status, 200, JSON.stringify(savedResult));
     assert.deepEqual(savedEvent.info_cards, infoCards);
     assert.deepEqual(savedResult.event.info_cards, infoCards);
+    assert.equal(savedPackages[0].booking_url, packageRows[0].booking_url);
 
     const invalid = await saveEvent(infoCards.slice(0, 2));
     assert.equal(invalid.status, 400);
     assert.match((await invalid.json()).error, /all three event information cards/);
+
+    const invalidBookingUrl = await saveEvent(infoCards, [{
+      ...packageRows[0],
+      booking_url: "http://naijarooms.com/?package=premium"
+    }]);
+    assert.equal(invalidBookingUrl.status, 400);
+    assert.match((await invalidBookingUrl.json()).error, /valid HTTPS booking URL/);
   } finally {
     global.fetch = realFetch;
     for (const [key, value] of Object.entries(env)) {

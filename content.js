@@ -292,6 +292,7 @@
       button.dataset.packageSlug = item.slug;
       button.dataset.packageName = item.name;
       button.dataset.packagePrice = String(item.price);
+      button.dataset.packageBookingUrl = safeHotelUrl(item.booking_url);
       card.append(label, title, price, inclusions, button);
       return card;
     }));

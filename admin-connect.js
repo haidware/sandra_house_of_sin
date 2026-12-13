@@ -54,7 +54,7 @@
     container.replaceChildren();
     const active = interests.filter((interest) => interest.is_active);
     if (!active.length) {
-      setEmpty(container, "Add an active interest to make it available for profiles.");
+      setEmpty(container, "Add an active kink to make it available for profiles.");
       return;
     }
     for (const interest of active) {
@@ -76,7 +76,7 @@
   function renderInterests(rows) {
     interestList.replaceChildren();
     if (!rows.length) {
-      setEmpty(interestList, "No interests are configured yet.");
+      setEmpty(interestList, "No kinks are configured yet.");
       return;
     }
     for (const interest of rows) {
@@ -97,7 +97,6 @@
     return {
       display_name: String(form.elements.display_name.value || "").trim(),
       age: Number(form.elements.age.value),
-      location: String(form.elements.location.value || "").trim(),
       biography: String(form.elements.biography.value || "").trim(),
       adult_verified: form.elements.adult_verified.checked,
       consent_confirmed: form.elements.consent_confirmed.checked,
@@ -130,13 +129,27 @@
       preview.replaceChildren(node);
     }));
     if (media.moderation_status !== "approved") {
-      card.append(makeButton("Approve", async () => {
+      const certification = makeElement("label", "connect-admin-check connect-admin-media-certification");
+      const confirmed = document.createElement("input");
+      confirmed.type = "checkbox";
+      certification.append(confirmed, makeElement(
+        "span",
+        "",
+        "I reviewed the full media and confirmed it reveals no recognizable face, name, tattoos, distinctive marks, location clues, personal voice or identifying metadata."
+      ));
+      card.append(certification);
+      const approve = makeButton("Approve as non-identifying", async () => {
         await adminRequest(`/api/admin/connect/listing-media/${encodeURIComponent(media.id)}`, {
           method: "PATCH",
-          body: { moderation_status: "approved" }
+          body: { moderation_status: "approved", identity_safe_confirmed: true }
         });
         await loadConnectData();
-      }));
+      });
+      approve.disabled = true;
+      confirmed.addEventListener("change", () => {
+        approve.disabled = !confirmed.checked;
+      });
+      card.append(approve);
     }
     if (media.moderation_status !== "rejected") {
       card.append(makeButton("Reject", async () => {
@@ -164,10 +177,34 @@
         ? "Choose a JPG, PNG or WebP photo no larger than 10 MB."
         : "Choose an MP4 or WebM video no larger than 50 MB.");
     }
+    let uploadFile = file;
+    if (mediaType === "photo") {
+      const bitmap = await createImageBitmap(file);
+      try {
+        const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("The photo could not be prepared privately.");
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        uploadFile = await new Promise((resolve, reject) => {
+          canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error("The photo metadata could not be removed."));
+          }, "image/webp", 0.9);
+        });
+      } finally {
+        bitmap.close();
+      }
+      if (uploadFile.size > maximumBytes) {
+        throw new Error("The privacy-processed photo is larger than 10 MB.");
+      }
+    }
     await adminRequest(`/api/admin/connect/listings/${encodeURIComponent(listingId)}/media?type=${mediaType}`, {
       method: "POST",
-      headers: { "Content-Type": file.type },
-      body: file
+      headers: { "Content-Type": uploadFile.type },
+      body: uploadFile
     });
   }
 
@@ -190,7 +227,7 @@
 
     const edit = makeElement("form", "connect-admin-profile-form connect-admin-edit-form");
     const nameLabel = makeElement("label");
-    nameLabel.append(makeElement("span", "", "Display name"));
+    nameLabel.append(makeElement("span", "", "Public alias (never her real name)"));
     const displayName = document.createElement("input");
     displayName.name = "display_name";
     displayName.maxLength = 80;
@@ -208,25 +245,20 @@
     age.required = true;
     age.value = listing.age;
     ageLabel.append(age);
-    const locationLabel = makeElement("label");
-    locationLabel.append(makeElement("span", "", "Location"));
-    const location = document.createElement("input");
-    location.name = "location";
-    location.maxLength = 120;
-    location.value = listing.location || "";
-    locationLabel.append(location);
+    ageLabel.querySelector("span").textContent = "Admin-only age verification";
     const biographyLabel = makeElement("label", "connect-admin-wide");
-    biographyLabel.append(makeElement("span", "", "About her"));
+    biographyLabel.append(makeElement("span", "", "Her adventure story · what should a guest expect?"));
     const biography = document.createElement("textarea");
     biography.name = "biography";
     biography.maxLength = 1000;
     biography.rows = 4;
     biography.value = listing.biography || "";
+    biography.placeholder = "Use an alias only. Do not include real names, exact locations, contact details or identifying clues.";
     biographyLabel.append(biography);
-    edit.append(nameLabel, ageLabel, locationLabel, biographyLabel);
+    edit.append(nameLabel, ageLabel, biographyLabel);
 
     const interestField = makeElement("fieldset", "connect-admin-fieldset connect-admin-wide");
-    interestField.append(makeElement("legend", "", "Interests"));
+    interestField.append(makeElement("legend", "", "Kinks"));
     const interestOptions = makeElement("div", "connect-admin-interest-options");
     renderInterestOptions(interestOptions, listing.interest_ids || []);
     interestField.append(interestOptions);
@@ -285,7 +317,7 @@
     mediaSection.append(makeElement(
       "p",
       "",
-      "Upload up to five photos and one video. New media stays private until you approve it."
+      "Upload up to five photos and one video. Photos are re-encoded to remove image metadata. Only publish media after checking that no face, voice, distinctive mark, background or other clue identifies her."
     ));
     const uploadForm = makeElement("div", "connect-admin-upload-grid");
     const photoLabel = makeElement("label");
@@ -301,7 +333,7 @@
       await loadConnectData();
     }, "button button-outline");
     const videoLabel = makeElement("label");
-    videoLabel.append(makeElement("span", "", "Introduction video (MP4 or WebM · 50 MB max)"));
+    videoLabel.append(makeElement("span", "", "Non-identifying video (MP4 or WebM · 50 MB max; remove audio and metadata before upload)"));
     const video = document.createElement("input");
     video.type = "file";
     video.accept = "video/mp4,video/webm";
@@ -333,7 +365,7 @@
   function renderListings(listings) {
     listingList.replaceChildren();
     if (!listings.length) {
-      setEmpty(listingList, "No profiles yet. Create a profile for a lady above.");
+      setEmpty(listingList, "No profiles yet. Create an anonymous profile for a lady above.");
       return;
     }
     for (const listing of listings) listingList.append(renderListing(listing));
@@ -360,7 +392,7 @@
     }).then(() => {
       interestForm.reset();
       return loadConnectData();
-    }).catch((error) => showNotice(`Could not add interest: ${error.message}`, "error"));
+    }).catch((error) => showNotice(`Could not add kink: ${error.message}`, "error"));
   });
 
   createForm.addEventListener("submit", (event) => {

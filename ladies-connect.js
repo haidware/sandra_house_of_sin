@@ -14,7 +14,7 @@
   const dialogWhatsapp = document.querySelector("#connect-dialog-whatsapp");
   const state = {
     profiles: [],
-    interests: [],
+    kinks: [],
     adminWhatsappUrl: ""
   };
 
@@ -89,13 +89,13 @@
   }
 
   function renderInterestFilter() {
-    const select = filters.elements.interest;
+    const select = filters.elements.kink;
     const previous = select.value;
-    select.replaceChildren(new Option("All interests", ""));
-    for (const interest of state.interests) {
-      select.add(new Option(interest.name, interest.id));
+    select.replaceChildren(new Option("All kinks", ""));
+    for (const kink of state.kinks) {
+      select.add(new Option(kink.name, kink.id));
     }
-    if (state.interests.some((interest) => interest.id === previous)) select.value = previous;
+    if (state.kinks.some((kink) => kink.id === previous)) select.value = previous;
   }
 
   function createProfileCard(profile) {
@@ -104,36 +104,37 @@
     if (profile.thumbnail_url) {
       const image = document.createElement("img");
       image.src = profile.thumbnail_url;
-      image.alt = `Approved profile photo of ${profile.display_name}`;
+      image.alt = `Admin-reviewed non-identifying photo for ${profile.alias}`;
       image.loading = "lazy";
       media.append(image);
     } else {
-      media.append(element("span", "connect-profile-placeholder", "Profile photo coming soon"));
+      media.append(element("span", "connect-profile-placeholder", "Non-identifying media coming soon"));
     }
     if (profile.is_featured) media.append(element("span", "connect-featured", "Featured"));
 
     const copy = element("div", "connect-profile-copy");
-    copy.append(element("h3", "", profile.display_name));
-    copy.append(element(
-      "p",
-      "connect-profile-meta",
-      [profile.age ? `${profile.age}` : "", profile.location].filter(Boolean).join(" · ")
-    ));
-    if (profile.biography) copy.append(element("p", "connect-profile-bio", profile.biography));
+    copy.append(element("h3", "", profile.alias));
+    if (profile.adventure_story) {
+      copy.append(element("p", "connect-profile-label", "Her adventure story"));
+      copy.append(element("p", "connect-profile-bio", profile.adventure_story));
+    }
 
     const tags = element("div", "connect-tags");
-    for (const interest of profile.interests || []) tags.append(element("span", "", interest));
-    if (tags.childElementCount) copy.append(tags);
+    for (const kink of profile.kinks || []) tags.append(element("span", "", kink));
+    if (tags.childElementCount) {
+      copy.append(element("p", "connect-profile-label", "Kinks"));
+      copy.append(tags);
+    }
 
     const actions = element("div", "connect-card-actions");
-    const gallery = element("button", "button button-outline", "View photos & video");
+    const gallery = element("button", "button button-outline", "View approved media");
     gallery.type = "button";
     gallery.addEventListener("click", () => openProfileGallery(profile)
       .catch((error) => showFeedNotice(`Could not load this profile: ${error.message}`, "error")));
     actions.append(gallery);
     if (state.adminWhatsappUrl) {
       const enquire = element("a", "button button-gold", "Enquire on WhatsApp");
-      setWhatsappLink(enquire, profile.display_name);
+      setWhatsappLink(enquire, profile.alias);
       actions.append(enquire);
     }
     copy.append(actions);
@@ -143,19 +144,15 @@
 
   function renderProfiles() {
     const formData = new FormData(filters);
-    const location = String(formData.get("location") || "").trim().toLocaleLowerCase();
-    const interestId = String(formData.get("interest") || "");
-    const interestName = state.interests.find((item) => item.id === interestId)?.name.toLocaleLowerCase() || "";
+    const kinkId = String(formData.get("kink") || "");
+    const kinkName = state.kinks.find((item) => item.id === kinkId)?.name.toLocaleLowerCase() || "";
     const visibleProfiles = state.profiles.filter((profile) => {
-      const locationMatches = !location || (profile.location || "").toLocaleLowerCase().includes(location);
-      const interestMatches = !interestName
-        || (profile.interests || []).some((interest) => interest.toLocaleLowerCase() === interestName);
-      return locationMatches && interestMatches;
+      return !kinkName || (profile.kinks || []).some((kink) => kink.toLocaleLowerCase() === kinkName);
     });
     profileGrid.replaceChildren();
     if (!visibleProfiles.length) {
       profileGrid.append(element("p", "connect-empty", state.profiles.length
-        ? "No profiles match those filters. Try another location or interest."
+        ? "No profiles match that kink. Try another selection."
         : "There are no published profiles yet. Please check back soon."));
       return;
     }
@@ -168,7 +165,7 @@
     try {
       const result = await request("/api/connect/profiles");
       state.profiles = Array.isArray(result.profiles) ? result.profiles : [];
-      state.interests = Array.isArray(result.interests) ? result.interests : [];
+      state.kinks = Array.isArray(result.kinks) ? result.kinks : [];
       state.adminWhatsappUrl = typeof result.admin_whatsapp_url === "string"
         ? result.admin_whatsapp_url
         : "";
@@ -188,9 +185,9 @@
   }
 
   async function openProfileGallery(profile) {
-    dialogTitle.textContent = profile.display_name;
-    dialogMedia.replaceChildren(element("p", "connect-empty", "Loading approved profile media…"));
-    setWhatsappLink(dialogWhatsapp, profile.display_name);
+    dialogTitle.textContent = profile.alias;
+    dialogMedia.replaceChildren(element("p", "connect-empty", "Loading approved non-identifying media…"));
+    setWhatsappLink(dialogWhatsapp, profile.alias);
     profileDialog.showModal();
     const result = await request(`/api/connect/profiles/${encodeURIComponent(profile.id)}/media`);
     dialogMedia.replaceChildren();
@@ -202,7 +199,7 @@
       if (item.media_type === "photo") {
         const image = document.createElement("img");
         image.src = item.signed_url;
-        image.alt = `Approved photo of ${profile.display_name}`;
+        image.alt = `Admin-reviewed non-identifying photo for ${profile.alias}`;
         image.loading = "lazy";
         dialogMedia.append(image);
       } else {
@@ -211,7 +208,7 @@
         video.controls = true;
         video.preload = "metadata";
         video.playsInline = true;
-        video.setAttribute("aria-label", `${profile.display_name}'s introduction video`);
+        video.setAttribute("aria-label", `Admin-reviewed non-identifying introduction video for ${profile.alias}`);
         dialogMedia.append(video);
       }
     }

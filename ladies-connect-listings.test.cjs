@@ -43,15 +43,17 @@ async function withServer(mockSupabase, run) {
 
 test("Ladies Connect requires an age confirmation and only returns approved, public profile data", async () => {
   const supabaseCalls = [];
+  let publicSelect = "";
   await withServer(async (url, options) => {
     supabaseCalls.push(url.pathname);
     if (url.pathname.endsWith("/connect_listings")) {
+      publicSelect = url.searchParams.get("select");
       return Response.json([{
         id: listingId,
-        display_name: "Mira",
+        display_name: "Nova",
         age: 25,
         location: "Lagos",
-        biography: "Enjoys live music.",
+        biography: "A bold adventure story.",
         is_featured: false,
         updated_at: "2026-01-01T00:00:00Z"
       }]);
@@ -65,10 +67,10 @@ test("Ladies Connect requires an age confirmation and only returns approved, pub
       }]);
     }
     if (url.pathname.endsWith("/connect_listing_interests")) {
-      return Response.json([{ listing_id: listingId, connect_interests: { name: "Live music" } }]);
+      return Response.json([{ listing_id: listingId, connect_interests: { name: "Roleplay" } }]);
     }
     if (url.pathname.endsWith("/connect_interests")) {
-      return Response.json([{ id: interestId, name: "Live music", sort_order: 10 }]);
+      return Response.json([{ id: interestId, name: "Roleplay", sort_order: 10 }]);
     }
     if (url.pathname.endsWith("/connect_site_settings")) {
       return Response.json([{ admin_whatsapp_number: "+2348012345678" }]);
@@ -98,11 +100,65 @@ test("Ladies Connect requires an age confirmation and only returns approved, pub
     assert.equal(response.status, 200);
     const result = await response.json();
     assert.equal(result.profiles.length, 1);
-    assert.equal(result.profiles[0].display_name, "Mira");
-    assert.deepEqual(result.profiles[0].interests, ["Live music"]);
+    assert.equal(result.profiles[0].alias, "Nova");
+    assert.equal(result.profiles[0].adventure_story, "A bold adventure story.");
+    assert.deepEqual(result.profiles[0].kinks, ["Roleplay"]);
     assert.match(result.profiles[0].thumbnail_url, /temporary/);
-    assert.equal(Object.hasOwn(result.profiles[0], "whatsapp_number"), false);
+    assert.deepEqual(Object.keys(result.profiles[0]).sort(), [
+      "adventure_story",
+      "alias",
+      "id",
+      "is_featured",
+      "kinks",
+      "thumbnail_url"
+    ]);
+    for (const hiddenField of ["age", "location", "display_name", "biography", "real_name", "whatsapp_number"]) {
+      assert.equal(Object.hasOwn(result.profiles[0], hiddenField), false);
+    }
+    assert.equal(publicSelect.includes("age"), false);
+    assert.equal(publicSelect.includes("location"), false);
+    assert.deepEqual(result.kinks, [{ id: interestId, name: "Roleplay", sort_order: 10 }]);
     assert.equal(result.admin_whatsapp_url, "https://wa.me/2348012345678");
+  });
+});
+
+test("admin must attest that profile media is non-identifying before approval", async () => {
+  let savedMediaUpdate;
+  await withServer(async (url, options) => {
+    if (url.pathname.endsWith("/connect_listing_media") && options.method === "PATCH") {
+      savedMediaUpdate = JSON.parse(options.body);
+      return Response.json([{ id: "media-id" }]);
+    }
+    throw new Error(`Unexpected Supabase request: ${url.pathname} ${options.method || "GET"}`);
+  }, async (origin) => {
+    const login = await fetch(`${origin}/api/admin/login`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "admin", password: "a-long-test-password-123" })
+    });
+    assert.equal(login.status, 200);
+    const cookie = login.headers.get("set-cookie").split(";")[0];
+    const url = `${origin}/api/admin/connect/listing-media/${interestId}`;
+    const headers = { Origin: origin, Cookie: cookie, "Content-Type": "application/json" };
+
+    const missingAttestation = await fetch(url, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ moderation_status: "approved" })
+    });
+    assert.equal(missingAttestation.status, 400);
+    assert.equal(savedMediaUpdate, undefined);
+
+    const approval = await fetch(url, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({
+        moderation_status: "approved",
+        identity_safe_confirmed: true
+      })
+    });
+    assert.equal(approval.status, 200);
+    assert.equal(savedMediaUpdate.moderation_status, "approved");
   });
 });
 

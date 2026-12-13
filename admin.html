@@ -33,7 +33,7 @@
     <section class="admin-setup" id="admin-setup" hidden>
       <h2>Admin setup required</h2>
       <p>Set <code>VITE_SUPABASE_URL</code>, <code>VITE_SUPABASE_ANON_KEY</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>, <code>SUPER_USER_NAME</code> and <code>SUPER_USER_PASS_KEY</code> in your Railway service's Variables tab, then redeploy.</p>
-      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run the site migrations in filename order, including both Ladies Connect migrations ending in <code>20261210000000</code> and <code>20261213140000</code>.</p>
+      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run the site migrations in filename order, including all Ladies Connect migrations ending in <code>20261210000000</code>, <code>20261213140000</code> and <code>20261213150000</code>.</p>
     </section>
 
     <form class="admin-login" id="login-form" hidden>
@@ -173,7 +173,7 @@
           <div>
             <p class="kicker">ADMIN-MANAGED PROFILES</p>
             <h2>Ladies <em>Connect</em></h2>
-            <p>Create and maintain profiles on behalf of adult ladies. Confirm age and consent before publishing, review all media, and keep each lady's personal contact details private.</p>
+            <p>Create profiles using aliases only. Never enter real names, exact ages or locations into public content. Confirm age and consent, then approve only media that cannot identify the lady.</p>
           </div>
           <button class="button button-outline" id="connect-admin-refresh" type="button">Refresh profiles</button>
         </div>
@@ -189,23 +189,22 @@
             </form>
           </section>
           <section class="admin-list-panel ladies-admin-interests">
-            <div class="admin-list-heading"><h2>Admin-managed interests</h2></div>
-            <p class="admin-empty">Choose the interests to include when creating or editing a lady's profile.</p>
+            <div class="admin-list-heading"><h2>Admin-managed kinks</h2></div>
+            <p class="admin-empty">Create the kink options the ladies may select. Deactivate any option that should no longer appear.</p>
             <form id="connect-admin-interest-form" class="connect-admin-interest-form">
-              <label>New interest<input name="name" maxlength="60" minlength="2" required></label>
-              <button class="button button-gold" type="submit">Add interest</button>
+              <label>New kink<input name="name" maxlength="60" minlength="2" required></label>
+              <button class="button button-gold" type="submit">Add kink</button>
             </form>
             <div id="connect-admin-interests" class="connect-admin-list"></div>
           </section>
           <section class="admin-list-panel ladies-admin-create">
             <div class="admin-list-heading"><h2>Create a lady's profile</h2></div>
             <form id="connect-admin-create-form" class="connect-admin-profile-form">
-              <label>Display name<input name="display_name" maxlength="80" required></label>
-              <label>Age<input name="age" type="number" min="18" max="120" step="1" required></label>
-              <label>Location<input name="location" maxlength="120"></label>
-              <label class="connect-admin-wide">About her<textarea name="biography" maxlength="1000" rows="4"></textarea></label>
+              <label>Public alias (never her real name)<input name="display_name" maxlength="80" required></label>
+              <label>Admin-only age verification<input name="age" type="number" min="18" max="120" step="1" required></label>
+              <label class="connect-admin-wide">Her adventure story · what should a guest expect?<textarea name="biography" maxlength="1000" rows="4" placeholder="Use an alias only. Do not include real names, exact locations, contact details or identifying clues."></textarea></label>
               <fieldset class="connect-admin-fieldset connect-admin-wide">
-                <legend>Interests</legend>
+                <legend>Kinks</legend>
                 <div id="connect-admin-create-interests" class="connect-admin-interest-options"></div>
               </fieldset>
               <label class="connect-admin-check connect-admin-wide">
@@ -221,7 +220,7 @@
           </section>
           <section class="admin-list-panel ladies-admin-members">
             <div class="admin-list-heading"><h2>Profiles & media</h2></div>
-            <p class="admin-empty">Profiles are not public until age and consent are confirmed and at least one photo has been approved.</p>
+            <p class="admin-empty">Only the public alias, selected kinks and adventure story are shown. Publish after adult verification, consent and approval of at least one non-identifying photo.</p>
             <div id="connect-admin-listings" class="connect-admin-list"></div>
           </section>
         </div>

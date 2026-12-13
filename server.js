@@ -561,12 +561,11 @@ function validateConnectListing(body) {
     throw new HttpError(400, "Profile details are required.");
   }
   const displayName = typeof body.display_name === "string" ? body.display_name.trim() : "";
-  const location = typeof body.location === "string" ? body.location.trim() : "";
   const biography = typeof body.biography === "string" ? body.biography.trim() : "";
   const interestIds = body.interest_ids;
   if (!displayName || displayName.length > 80 || !Number.isInteger(body.age)
-    || body.age < 18 || body.age > 120 || location.length > 120 || biography.length > 1000) {
-    throw new HttpError(400, "Enter a display name, an adult age, and valid profile details.");
+    || body.age < 18 || body.age > 120 || biography.length > 1000) {
+    throw new HttpError(400, "Enter a public alias, an adult age, and a valid adventure story.");
   }
   for (const field of ["adult_verified", "consent_confirmed", "is_published", "is_featured"]) {
     if (typeof body[field] !== "boolean") {
@@ -592,7 +591,7 @@ function validateConnectListing(body) {
     listing: {
       display_name: displayName,
       age: body.age,
-      location,
+      location: "",
       biography,
       adult_verified: body.adult_verified,
       adult_verified_at: verifiedAt,
@@ -712,7 +711,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
       throw new HttpError(403, "Confirm that you are at least 18 to view profiles.");
     }
     const listingQuery = new URLSearchParams({
-      select: "id,display_name,age,location,biography,is_featured,updated_at",
+      select: "id,display_name,biography,is_featured,updated_at",
       is_published: "eq.true",
       adult_verified: "eq.true",
       consent_confirmed: "eq.true",
@@ -753,8 +752,11 @@ async function handlePublicConnectApi(request, response, requestUrl) {
       const listingMedia = mediaByListing.get(listing.id) || [];
       const thumbnail = listingMedia.find((item) => item.media_type === "photo");
       return {
-        ...listing,
-        interests: interestsByListing.get(listing.id) || [],
+        id: listing.id,
+        alias: listing.display_name,
+        adventure_story: listing.biography,
+        kinks: interestsByListing.get(listing.id) || [],
+        is_featured: listing.is_featured,
         thumbnail_url: thumbnail
           ? await signedConnectMediaUrl(config, thumbnail.object_path)
           : ""
@@ -768,7 +770,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
       : "";
     sendJson(response, 200, {
       profiles,
-      interests: interestOptions || [],
+      kinks: interestOptions || [],
       admin_whatsapp_url: adminWhatsappUrl
     });
     return;
@@ -803,7 +805,7 @@ async function handleConnectAdminApi(pathname, request, response, config, reques
   if (pathname === "/api/admin/connect/listings" && request.method === "GET") {
     const listings = await supabaseRequest(
       config,
-      "connect_listings?select=id,display_name,age,location,biography,adult_verified,adult_verified_at,consent_confirmed,consent_confirmed_at,is_published,is_featured,created_at,updated_at&order=updated_at.desc&limit=100"
+      "connect_listings?select=id,display_name,age,biography,adult_verified,adult_verified_at,consent_confirmed,consent_confirmed_at,is_published,is_featured,created_at,updated_at&order=updated_at.desc&limit=100"
     );
     if (!listings || !listings.length) {
       sendJson(response, 200, []);
@@ -927,6 +929,9 @@ async function handleConnectAdminApi(pathname, request, response, config, reques
     const body = await readJsonBody(request, 4096);
     if (!["approved", "rejected"].includes(body.moderation_status)) {
       throw new HttpError(400, "Choose whether to approve or reject the media.");
+    }
+    if (body.moderation_status === "approved" && body.identity_safe_confirmed !== true) {
+      throw new HttpError(400, "Confirm that this media does not reveal the lady's identity before approving it.");
     }
     const updated = await supabaseRequest(
       config,

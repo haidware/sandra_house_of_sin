@@ -3,42 +3,53 @@
 .ladies-admin-heading h2 em { color: #d3b56f; }
 .ladies-admin-heading p:last-child { max-width: 760px; margin: 0; color: rgba(255,255,255,.68); font-size: 13px; line-height: 1.7; }
 .ladies-admin-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
-.ladies-admin-members, .ladies-admin-reports { grid-column: 1 / -1; }
-.connect-admin-list { display: grid; gap: 12px; margin-top: 16px; }
+.ladies-admin-members, .ladies-admin-create { grid-column: 1 / -1; }
+.connect-admin-list { display: grid; gap: 14px; margin-top: 16px; }
 .connect-admin-card { padding: 18px; border: 1px solid rgba(211,181,111,.23); background: #141518; color: #f4f1e8; }
-.connect-admin-card h3 { margin: 0 0 8px; font: 25px "Italiana",serif; }
+.connect-admin-card h3 { margin: 0 0 8px; color: #f4f1e8; font: 25px "Italiana",serif; }
+.connect-admin-card h4 { margin: 22px 0 8px; color: #e7c879; font: 22px "Italiana",serif; }
 .connect-admin-card p { color: rgba(255,255,255,.7); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
-.connect-admin-card details { margin: 12px 0; }
-.connect-admin-card summary { color: #e7c879; font-size: 11px; cursor: pointer; }
-.connect-admin-review-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.13); }
-.connect-admin-review-form label, .connect-admin-interest-form label { display: grid; gap: 7px; color: #ddd4c4; font-size: 11px; }
-.connect-admin-review-form input:not([type="checkbox"]), .connect-admin-review-form select,
-.connect-admin-interest-form input { width: 100%; min-height: 40px; padding: 8px 10px; color: #fff; border: 1px solid rgba(255,255,255,.18); background: #0c0d10; }
-.connect-admin-review-form .connect-admin-check { grid-column: 1 / -1; display: flex; align-items: start; gap: 10px; line-height: 1.6; }
-.connect-admin-review-form input[type="checkbox"], .connect-admin-interest-row input[type="checkbox"] { accent-color: #d3b56f; }
-.connect-admin-review-form button { justify-self: start; }
-.connect-admin-media-list { display: grid; grid-template-columns: repeat(auto-fill,minmax(150px,1fr)); gap: 10px; margin-top: 12px; }
-.connect-admin-media { padding: 10px; border: 1px solid rgba(255,255,255,.13); background: #0d0e10; }
-.connect-admin-media img, .connect-admin-media video { width: 100%; height: 150px; object-fit: cover; background: #050505; }
-.connect-admin-media p { margin: 7px 0; font-size: 10px; }
-.connect-admin-media-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.connect-admin-media-actions button, .connect-admin-interest-row button, .connect-admin-report-actions button,
-.connect-admin-feature-form button { min-height: 32px; padding: 0 10px; border: 1px solid rgba(211,181,111,.5); color: #e7c879; background: transparent; font-size: 10px; }
+.connect-admin-card .admin-list-heading { margin: 0; }
+.connect-admin-profile-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.connect-admin-profile-form label, .connect-admin-upload-grid label { display: grid; gap: 7px; color: #ddd4c4; font-size: 11px; }
+.connect-admin-profile-form input:not([type="checkbox"]), .connect-admin-profile-form textarea,
+.connect-admin-interest-form input { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid rgba(255,255,255,.18); color: #fff; background: #0c0d10; }
+.connect-admin-profile-form textarea { resize: vertical; }
+.connect-admin-wide { grid-column: 1 / -1; }
+.connect-admin-check { display: flex !important; grid-template-columns: auto 1fr; align-items: start; gap: 10px !important; line-height: 1.6; }
+.connect-admin-check input[type="checkbox"] { margin-top: 2px; accent-color: #d3b56f; }
+.connect-admin-fieldset { margin: 0; padding: 15px; border: 1px solid rgba(255,255,255,.16); }
+.connect-admin-fieldset legend { padding: 0 7px; color: #e7c879; font-size: 11px; }
+.connect-admin-interest-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.connect-admin-interest-option { display: inline-flex !important; align-items: center; gap: 7px !important; padding: 7px 9px; border: 1px solid rgba(255,255,255,.14); }
+.connect-admin-interest-option input { accent-color: #d3b56f; }
 .connect-admin-interest-form { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 10px; margin: 14px 0 20px; }
+.connect-admin-interest-form label { display: grid; gap: 7px; color: #ddd4c4; font-size: 11px; }
 .connect-admin-interest-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid rgba(255,255,255,.12); color: #f4f1e8; font-size: 12px; }
 .connect-admin-interest-row.is-inactive { opacity: .55; }
-.connect-admin-report-actions, .connect-admin-feature-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.connect-admin-empty { padding: 18px; border: 1px dashed rgba(255,255,255,.17); color: rgba(255,255,255,.55); font-size: 12px; text-align: center; }
+.connect-admin-interest-row button, .connect-admin-media button { min-height: 32px; padding: 0 10px; border: 1px solid rgba(211,181,111,.5); color: #e7c879; background: transparent; font-size: 10px; }
 .connect-admin-member-state { display: inline-block; padding: 5px 8px; color: #1c170b; background: #d3b56f; font-size: 9px; font-weight: 800; text-transform: uppercase; }
-.connect-admin-member-state.is-suspended, .connect-admin-member-state.is-rejected { color: #fff; background: #821f2a; }
-.connect-admin-feature-form label { display: inline-flex; align-items: center; gap: 8px; color: rgba(255,255,255,.75); font-size: 11px; }
+.connect-admin-member-state.is-draft { color: #fff; background: #55545a; }
+.connect-admin-verification-status { margin-top: 16px; }
+.connect-admin-listing-media { margin-top: 24px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.13); }
+.connect-admin-listing-media > p { margin: 0 0 12px; }
+.connect-admin-upload-grid { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 12px; margin: 12px 0 16px; }
+.connect-admin-upload-grid label { min-width: 0; }
+.connect-admin-upload-grid input { max-width: 100%; color: rgba(255,255,255,.72); font-size: 10px; }
+.connect-admin-media-list { display: grid; grid-template-columns: repeat(auto-fill,minmax(160px,1fr)); gap: 10px; margin-top: 12px; }
+.connect-admin-media { display: grid; align-content: start; gap: 7px; padding: 10px; border: 1px solid rgba(255,255,255,.13); background: #0d0e10; }
+.connect-admin-media img, .connect-admin-media video { width: 100%; height: 160px; object-fit: cover; background: #050505; }
+.connect-admin-media p { margin: 0; font-size: 10px; }
+.connect-admin-media-preview { color: rgba(255,255,255,.5); font-size: 10px; line-height: 1.5; }
+.connect-admin-media button { justify-self: start; }
+.connect-admin-empty { padding: 16px; border: 1px dashed rgba(255,255,255,.17); color: rgba(255,255,255,.55); font-size: 12px; text-align: center; }
 @media (max-width: 780px) {
   .ladies-admin-heading { align-items: start; flex-direction: column; }
   .ladies-admin-grid { grid-template-columns: 1fr; }
-  .ladies-admin-members, .ladies-admin-reports { grid-column: auto; }
+  .ladies-admin-members, .ladies-admin-create { grid-column: auto; }
 }
 @media (max-width: 520px) {
-  .connect-admin-review-form { grid-template-columns: 1fr; }
-  .connect-admin-review-form .connect-admin-check { grid-column: auto; }
-  .connect-admin-interest-form { grid-template-columns: 1fr; }
+  .connect-admin-profile-form { grid-template-columns: 1fr; }
+  .connect-admin-wide { grid-column: auto; }
+  .connect-admin-interest-form, .connect-admin-upload-grid { grid-template-columns: 1fr; }
 }

@@ -6,7 +6,9 @@ const QRCode = require("qrcode");
 
 const root = __dirname;
 const adminCookieName = "sandra_admin_session";
+const connectAgeCookieName = "sandra_connect_age";
 const sessionLifetimeMs = 8 * 60 * 60 * 1000;
+const connectAgeGateLifetimeSeconds = 12 * 60 * 60;
 const loginWindowMs = 15 * 60 * 1000;
 const maxLoginAttempts = 8;
 const maxUploadBytes = 8 * 1024 * 1024;
@@ -408,9 +410,9 @@ async function supabaseRequest(config, resource, options = {}) {
   return data;
 }
 
-function storageObjectUrl(config, objectPath) {
+function storageObjectUrl(config, objectPath, bucket = "sandra-site-media") {
   const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
-  return `${config.supabaseUrl}/storage/v1/object/sandra-site-media/${encodedPath}`;
+  return `${config.supabaseUrl}/storage/v1/object/${bucket}/${encodedPath}`;
 }
 
 function storagePublicUrl(config, objectPath) {
@@ -418,10 +420,10 @@ function storagePublicUrl(config, objectPath) {
   return `${config.supabaseUrl}/storage/v1/object/public/sandra-site-media/${encodedPath}`;
 }
 
-async function uploadStorageObject(config, objectPath, contentType, buffer) {
+async function uploadStorageObject(config, objectPath, contentType, buffer, bucket = "sandra-site-media") {
   let response;
   try {
-    response = await fetch(storageObjectUrl(config, objectPath), {
+    response = await fetch(storageObjectUrl(config, objectPath, bucket), {
       method: "POST",
       headers: {
         ...supabaseHeaders(config),
@@ -436,30 +438,35 @@ async function uploadStorageObject(config, objectPath, contentType, buffer) {
   }
   if (!response.ok) {
     const message = await response.text();
-    console.error(`Supabase image upload failed (${response.status}): ${message.slice(0, 300)}`);
-    throw new HttpError(502, `Image upload failed (${response.status}).`);
+    const mediaLabel = bucket === "ladies-connect-media" ? "profile media" : "image";
+    console.error(`Supabase ${mediaLabel} upload failed (${response.status}): ${message.slice(0, 300)}`);
+    throw new HttpError(502, `${mediaLabel} upload failed (${response.status}).`);
   }
 }
 
-async function deleteStorageObject(config, objectPath) {
+async function deleteStorageObjects(config, bucket, objectPaths) {
   let response;
   try {
-    response = await fetch(`${config.supabaseUrl}/storage/v1/object/sandra-site-media`, {
+    response = await fetch(`${config.supabaseUrl}/storage/v1/object/${bucket}`, {
       method: "DELETE",
       headers: {
         ...supabaseHeaders(config),
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ prefixes: [objectPath] })
+      body: JSON.stringify({ prefixes: objectPaths })
     });
   } catch {
-    throw new HttpError(502, "Could not remove the image from Supabase.");
+    throw new HttpError(502, "Could not remove the media from Supabase.");
   }
   if (!response.ok) {
     const message = await response.text();
-    console.error(`Supabase image cleanup failed (${response.status}): ${message.slice(0, 300)}`);
-    throw new HttpError(502, `Image cleanup failed (${response.status}).`);
+    console.error(`Supabase media cleanup failed (${response.status}): ${message.slice(0, 300)}`);
+    throw new HttpError(502, `Media cleanup failed (${response.status}).`);
   }
+}
+
+async function deleteStorageObject(config, objectPath) {
+  return deleteStorageObjects(config, "sandra-site-media", [objectPath]);
 }
 
 function validConnectUuid(value) {
@@ -513,7 +520,514 @@ async function signedConnectMediaUrl(config, objectPath) {
   return new URL(result.signedURL, config.supabaseUrl).href;
 }
 
-async function handleConnectAdminApi(pathname, request, response, config) {
+function connectAgeGateCookieValue(config) {
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const nonce = crypto.randomBytes(16).toString("base64url");
+  const payload = `${issuedAt}.${nonce}`;
+  const signature = crypto.createHmac("sha256", config.serviceRoleKey).update(payload).digest("base64url");
+  return `${payload}.${signature}`;
+}
+
+function hasConfirmedConnectAge(request, config) {
+  const token = getCookie(request, connectAgeCookieName);
+  const parts = token.split(".");
+  if (parts.length !== 3 || !/^\d{10}$/.test(parts[0])
+    || !/^[A-Za-z0-9_-]{22}$/.test(parts[1])
+    || !/^[A-Za-z0-9_-]{43}$/.test(parts[2])) return false;
+  const issuedAt = Number(parts[0]);
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(issuedAt)
+    || issuedAt > now
+    || now - issuedAt > connectAgeGateLifetimeSeconds) return false;
+  const payload = `${parts[0]}.${parts[1]}`;
+  const expected = Buffer.from(
+    crypto.createHmac("sha256", config.serviceRoleKey).update(payload).digest("base64url")
+  );
+  const actual = Buffer.from(parts[2]);
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+}
+
+function setConnectAgeGateCookie(request, response, token, maxAge) {
+  const forwardedProto = String(request.headers["x-forwarded-proto"] || "").split(",")[0].trim();
+  const secure = request.socket.encrypted || forwardedProto === "https";
+  response.setHeader(
+    "Set-Cookie",
+    `${connectAgeCookieName}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? "; Secure" : ""}`
+  );
+}
+
+function validateConnectListing(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new HttpError(400, "Profile details are required.");
+  }
+  const displayName = typeof body.display_name === "string" ? body.display_name.trim() : "";
+  const location = typeof body.location === "string" ? body.location.trim() : "";
+  const biography = typeof body.biography === "string" ? body.biography.trim() : "";
+  const interestIds = body.interest_ids;
+  if (!displayName || displayName.length > 80 || !Number.isInteger(body.age)
+    || body.age < 18 || body.age > 120 || location.length > 120 || biography.length > 1000) {
+    throw new HttpError(400, "Enter a display name, an adult age, and valid profile details.");
+  }
+  for (const field of ["adult_verified", "consent_confirmed", "is_published", "is_featured"]) {
+    if (typeof body[field] !== "boolean") {
+      throw new HttpError(400, "Adult verification, consent and publication settings are required.");
+    }
+  }
+  if (!Array.isArray(interestIds) || interestIds.length > 30) {
+    throw new HttpError(400, "Choose up to 30 interests from the admin-managed list.");
+  }
+  const normalizedInterestIds = interestIds.map((id) => validConnectUuid(id));
+  if (new Set(normalizedInterestIds).size !== normalizedInterestIds.length) {
+    throw new HttpError(400, "Each interest can only be selected once.");
+  }
+  if (body.is_published && (!body.adult_verified || !body.consent_confirmed)) {
+    throw new HttpError(409, "Verify that she is an adult and has consented before publishing her profile.");
+  }
+  if (body.is_featured && !body.is_published) {
+    throw new HttpError(409, "Publish the profile before featuring it.");
+  }
+  const verifiedAt = body.adult_verified ? new Date().toISOString() : null;
+  const consentedAt = body.consent_confirmed ? new Date().toISOString() : null;
+  return {
+    listing: {
+      display_name: displayName,
+      age: body.age,
+      location,
+      biography,
+      adult_verified: body.adult_verified,
+      adult_verified_at: verifiedAt,
+      consent_confirmed: body.consent_confirmed,
+      consent_confirmed_at: consentedAt,
+      is_published: body.is_published,
+      is_featured: body.is_featured
+    },
+    interestIds: normalizedInterestIds
+  };
+}
+
+function normalizeAdminWhatsappNumber(value) {
+  if (typeof value !== "string") throw new HttpError(400, "Enter the admin WhatsApp number.");
+  const number = value.trim().replace(/[\s()-]/g, "");
+  if (number && !/^\+?[1-9]\d{7,14}$/.test(number)) {
+    throw new HttpError(400, "Enter a valid WhatsApp number in international format.");
+  }
+  return number;
+}
+
+async function setConnectListingInterests(config, listingId, interestIds) {
+  if (interestIds.length) {
+    const query = new URLSearchParams({
+      id: `in.(${interestIds.join(",")})`,
+      is_active: "eq.true",
+      select: "id"
+    });
+    const active = await supabaseRequest(config, `connect_interests?${query}`);
+    if (!Array.isArray(active) || active.length !== interestIds.length) {
+      throw new HttpError(400, "One or more selected interests are no longer active.");
+    }
+  }
+  const deleteQuery = new URLSearchParams({ listing_id: `eq.${listingId}` });
+  await supabaseRequest(config, `connect_listing_interests?${deleteQuery}`, {
+    method: "DELETE",
+    prefer: "return=minimal"
+  });
+  if (interestIds.length) {
+    await supabaseRequest(config, "connect_listing_interests", {
+      method: "POST",
+      body: interestIds.map((interestId) => ({ listing_id: listingId, interest_id: interestId })),
+      prefer: "return=minimal"
+    });
+  }
+}
+
+async function handlePublicConnectApi(request, response, requestUrl) {
+  const { pathname } = requestUrl;
+  const config = getAdminConfig();
+  if (!config.configured) {
+    throw new HttpError(503, "Ladies Connect is not configured. Please contact the site administrator.");
+  }
+
+  if (pathname === "/api/connect/age-gate/status" && request.method === "GET") {
+    sendJson(response, 200, { confirmed: hasConfirmedConnectAge(request, config) });
+    return;
+  }
+
+  if (pathname === "/api/connect/age-gate/confirm" && request.method === "POST") {
+    if (!isSameOrigin(request)) throw new HttpError(403, "This age confirmation was rejected.");
+    const body = await readJsonBody(request, 4096);
+    if (!body || body.confirm !== true) {
+      throw new HttpError(400, "Confirm that you are at least 18 years old to continue.");
+    }
+    setConnectAgeGateCookie(
+      request,
+      response,
+      connectAgeGateCookieValue(config),
+      connectAgeGateLifetimeSeconds
+    );
+    sendJson(response, 200, { confirmed: true });
+    return;
+  }
+
+  if (pathname === "/api/connect/age-gate/leave" && request.method === "POST") {
+    if (!isSameOrigin(request)) throw new HttpError(403, "This age confirmation was rejected.");
+    setConnectAgeGateCookie(request, response, "", 0);
+    sendJson(response, 200, { confirmed: false });
+    return;
+  }
+
+  const profileMediaMatch = pathname.match(/^\/api\/connect\/profiles\/([^/]+)\/media$/);
+  if (request.method === "GET" && profileMediaMatch) {
+    if (!hasConfirmedConnectAge(request, config)) {
+      throw new HttpError(403, "Confirm that you are at least 18 to view profiles.");
+    }
+    const listingId = validConnectUuid(profileMediaMatch[1]);
+    const listingQuery = new URLSearchParams({
+      id: `eq.${listingId}`,
+      is_published: "eq.true",
+      adult_verified: "eq.true",
+      consent_confirmed: "eq.true",
+      select: "id",
+      limit: "1"
+    });
+    const listings = await supabaseRequest(config, `connect_listings?${listingQuery}`);
+    if (!listings || !listings.length) throw new HttpError(404, "This profile is not available.");
+    const mediaQuery = new URLSearchParams({
+      listing_id: `eq.${listingId}`,
+      moderation_status: "eq.approved",
+      select: "id,media_type,object_path",
+      order: "created_at.asc"
+    });
+    const media = await supabaseRequest(config, `connect_listing_media?${mediaQuery}`);
+    const items = await Promise.all((media || []).map(async (item) => ({
+      id: item.id,
+      media_type: item.media_type,
+      signed_url: await signedConnectMediaUrl(config, item.object_path)
+    })));
+    sendJson(response, 200, { media: items });
+    return;
+  }
+
+  if (pathname === "/api/connect/profiles" && request.method === "GET") {
+    if (!hasConfirmedConnectAge(request, config)) {
+      throw new HttpError(403, "Confirm that you are at least 18 to view profiles.");
+    }
+    const listingQuery = new URLSearchParams({
+      select: "id,display_name,age,location,biography,is_featured,updated_at",
+      is_published: "eq.true",
+      adult_verified: "eq.true",
+      consent_confirmed: "eq.true",
+      order: "is_featured.desc,updated_at.desc",
+      limit: "40"
+    });
+    const listings = await supabaseRequest(config, `connect_listings?${listingQuery}`);
+    const ids = listings && listings.length
+      ? `in.(${listings.map((item) => item.id).join(",")})`
+      : "";
+    const [media, profileInterests, interestOptions, settings] = await Promise.all([
+      ids
+        ? supabaseRequest(config, `connect_listing_media?listing_id=${encodeURIComponent(ids)}&moderation_status=eq.approved&select=id,listing_id,media_type,object_path&order=created_at.asc`)
+        : Promise.resolve([]),
+      ids
+        ? supabaseRequest(config, `connect_listing_interests?${new URLSearchParams({
+          listing_id: ids,
+          select: "listing_id,connect_interests!inner(name)",
+          "connect_interests.is_active": "eq.true"
+        })}`)
+        : Promise.resolve([]),
+      supabaseRequest(config, "connect_interests?is_active=eq.true&select=id,name,sort_order&order=sort_order.asc,name.asc"),
+      supabaseRequest(config, "connect_site_settings?id=eq.1&select=admin_whatsapp_number&limit=1")
+    ]);
+    const mediaByListing = new Map();
+    for (const item of media || []) {
+      const current = mediaByListing.get(item.listing_id) || [];
+      current.push(item);
+      mediaByListing.set(item.listing_id, current);
+    }
+    const interestsByListing = new Map();
+    for (const item of profileInterests || []) {
+      const current = interestsByListing.get(item.listing_id) || [];
+      if (item.connect_interests && item.connect_interests.name) current.push(item.connect_interests.name);
+      interestsByListing.set(item.listing_id, current);
+    }
+    const profiles = await Promise.all((listings || []).map(async (listing) => {
+      const listingMedia = mediaByListing.get(listing.id) || [];
+      const thumbnail = listingMedia.find((item) => item.media_type === "photo");
+      return {
+        ...listing,
+        interests: interestsByListing.get(listing.id) || [],
+        thumbnail_url: thumbnail
+          ? await signedConnectMediaUrl(config, thumbnail.object_path)
+          : ""
+      };
+    }));
+    const rawNumber = settings && settings[0]
+      ? normalizeAdminWhatsappNumber(settings[0].admin_whatsapp_number)
+      : "";
+    const adminWhatsappUrl = rawNumber
+      ? `https://wa.me/${rawNumber.replace(/^\+/, "")}`
+      : "";
+    sendJson(response, 200, {
+      profiles,
+      interests: interestOptions || [],
+      admin_whatsapp_url: adminWhatsappUrl
+    });
+    return;
+  }
+
+  throw new HttpError(404, "Ladies Connect endpoint not found.");
+}
+
+async function handleConnectAdminApi(pathname, request, response, config, requestUrl) {
+  if (pathname === "/api/admin/connect/settings" && request.method === "GET") {
+    const settings = await supabaseRequest(
+      config,
+      "connect_site_settings?id=eq.1&select=admin_whatsapp_number,updated_at&limit=1"
+    );
+    sendJson(response, 200, settings && settings[0] ? settings[0] : { admin_whatsapp_number: "" });
+    return true;
+  }
+
+  if (pathname === "/api/admin/connect/settings" && request.method === "PATCH") {
+    const body = await readJsonBody(request, 4096);
+    const number = normalizeAdminWhatsappNumber(body.admin_whatsapp_number);
+    const updated = await supabaseRequest(config, "connect_site_settings?id=eq.1&select=id", {
+      method: "PATCH",
+      body: { admin_whatsapp_number: number, updated_at: new Date().toISOString() },
+      prefer: "return=representation"
+    });
+    if (!updated || !updated.length) throw new HttpError(404, "Ladies Connect settings were not found.");
+    sendJson(response, 200, { updated: true });
+    return true;
+  }
+
+  if (pathname === "/api/admin/connect/listings" && request.method === "GET") {
+    const listings = await supabaseRequest(
+      config,
+      "connect_listings?select=id,display_name,age,location,biography,adult_verified,adult_verified_at,consent_confirmed,consent_confirmed_at,is_published,is_featured,created_at,updated_at&order=updated_at.desc&limit=100"
+    );
+    if (!listings || !listings.length) {
+      sendJson(response, 200, []);
+      return true;
+    }
+    const ids = `in.(${listings.map((item) => item.id).join(",")})`;
+    const [media, listingInterests] = await Promise.all([
+      supabaseRequest(config, `connect_listing_media?listing_id=${encodeURIComponent(ids)}&select=id,listing_id,media_type,object_path,moderation_status,created_at&order=created_at.desc`),
+      supabaseRequest(config, `connect_listing_interests?listing_id=${encodeURIComponent(ids)}&select=listing_id,interest_id`)
+    ]);
+    const mediaByListing = new Map();
+    for (const item of media || []) {
+      const current = mediaByListing.get(item.listing_id) || [];
+      current.push(item);
+      mediaByListing.set(item.listing_id, current);
+    }
+    const interestsByListing = new Map();
+    for (const item of listingInterests || []) {
+      const current = interestsByListing.get(item.listing_id) || [];
+      current.push(item.interest_id);
+      interestsByListing.set(item.listing_id, current);
+    }
+    sendJson(response, 200, listings.map((listing) => ({
+      ...listing,
+      media: mediaByListing.get(listing.id) || [],
+      interest_ids: interestsByListing.get(listing.id) || []
+    })));
+    return true;
+  }
+
+  if (pathname === "/api/admin/connect/listings" && request.method === "POST") {
+    const body = await readJsonBody(request, 16384);
+    const { listing, interestIds } = validateConnectListing(body);
+    if (listing.is_published) {
+      throw new HttpError(409, "Create a draft first, then approve profile media before publishing.");
+    }
+    const created = await supabaseRequest(config, "connect_listings?select=id", {
+      method: "POST",
+      body: listing,
+      prefer: "return=representation"
+    });
+    if (!created || !created.length) throw new HttpError(502, "The profile could not be created.");
+    const listingId = created[0].id;
+    try {
+      await setConnectListingInterests(config, listingId, interestIds);
+    } catch (error) {
+      throw new HttpError(502, `Profile created, but its interests could not be saved: ${error.message}`);
+    }
+    sendJson(response, 201, { id: listingId });
+    return true;
+  }
+
+  const listingMatch = pathname.match(/^\/api\/admin\/connect\/listings\/([^/]+)$/);
+  if (listingMatch && request.method === "PATCH") {
+    const listingId = validConnectUuid(listingMatch[1]);
+    const body = await readJsonBody(request, 16384);
+    const { listing, interestIds } = validateConnectListing(body);
+    if (listing.is_published) {
+      const photoQuery = new URLSearchParams({
+        listing_id: `eq.${listingId}`,
+        media_type: "eq.photo",
+        moderation_status: "eq.approved",
+        select: "id",
+        limit: "1"
+      });
+      const photos = await supabaseRequest(config, `connect_listing_media?${photoQuery}`);
+      if (!photos || !photos.length) {
+        throw new HttpError(409, "Approve at least one profile photo before publishing.");
+      }
+    }
+    const updateQuery = new URLSearchParams({ id: `eq.${listingId}`, select: "id" });
+    const updated = await supabaseRequest(config, `connect_listings?${updateQuery}`, {
+      method: "PATCH",
+      body: listing,
+      prefer: "return=representation"
+    });
+    if (!updated || !updated.length) throw new HttpError(404, "Profile not found.");
+    try {
+      await setConnectListingInterests(config, listingId, interestIds);
+    } catch (error) {
+      throw new HttpError(502, `Profile saved, but its interests could not be updated: ${error.message}`);
+    }
+    sendJson(response, 200, { updated: true });
+    return true;
+  }
+
+  if (listingMatch && request.method === "DELETE") {
+    const listingId = validConnectUuid(listingMatch[1]);
+    const media = await supabaseRequest(
+      config,
+      `connect_listing_media?listing_id=eq.${listingId}&select=object_path`
+    );
+    const objectPaths = (media || []).map((item) => item.object_path);
+    if (objectPaths.length) await deleteStorageObjects(config, "ladies-connect-media", objectPaths);
+    const deleted = await supabaseRequest(config, `connect_listings?id=eq.${listingId}&select=id`, {
+      method: "DELETE",
+      prefer: "return=representation"
+    });
+    if (!deleted || !deleted.length) throw new HttpError(404, "Profile not found.");
+    sendJson(response, 200, { deleted: true });
+    return true;
+  }
+
+  const listingMediaMatch = pathname.match(/^\/api\/admin\/connect\/listing-media\/([^/]+)$/);
+  if (listingMediaMatch && request.method === "GET") {
+    const mediaId = validConnectUuid(listingMediaMatch[1]);
+    const media = await supabaseRequest(
+      config,
+      `connect_listing_media?id=eq.${mediaId}&select=id,object_path,moderation_status&limit=1`
+    );
+    if (!media || !media.length) throw new HttpError(404, "Profile media not found.");
+    sendJson(response, 200, {
+      signed_url: await signedConnectMediaUrl(config, media[0].object_path),
+      moderation_status: media[0].moderation_status
+    });
+    return true;
+  }
+
+  if (listingMediaMatch && request.method === "PATCH") {
+    const mediaId = validConnectUuid(listingMediaMatch[1]);
+    const body = await readJsonBody(request, 4096);
+    if (!["approved", "rejected"].includes(body.moderation_status)) {
+      throw new HttpError(400, "Choose whether to approve or reject the media.");
+    }
+    const updated = await supabaseRequest(
+      config,
+      `connect_listing_media?id=eq.${mediaId}&select=id`,
+      {
+        method: "PATCH",
+        body: { moderation_status: body.moderation_status, reviewed_at: new Date().toISOString() },
+        prefer: "return=representation"
+      }
+    );
+    if (!updated || !updated.length) throw new HttpError(404, "Profile media not found.");
+    sendJson(response, 200, { updated: true });
+    return true;
+  }
+
+  if (listingMediaMatch && request.method === "DELETE") {
+    const mediaId = validConnectUuid(listingMediaMatch[1]);
+    const media = await supabaseRequest(
+      config,
+      `connect_listing_media?id=eq.${mediaId}&select=id,object_path&limit=1`
+    );
+    if (!media || !media.length) throw new HttpError(404, "Profile media not found.");
+    await deleteStorageObjects(config, "ladies-connect-media", [media[0].object_path]);
+    await supabaseRequest(config, `connect_listing_media?id=eq.${mediaId}`, {
+      method: "DELETE",
+      prefer: "return=minimal"
+    });
+    sendJson(response, 200, { deleted: true });
+    return true;
+  }
+
+  const listingUploadMatch = pathname.match(/^\/api\/admin\/connect\/listings\/([^/]+)\/media$/);
+  if (listingUploadMatch && request.method === "POST") {
+    const listingId = validConnectUuid(listingUploadMatch[1]);
+    const mediaType = requestUrl.searchParams.get("type");
+    const contentType = String(request.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    const mediaConfig = mediaType === "photo"
+      ? {
+        extensions: { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" },
+        maximumBytes: 10 * 1024 * 1024
+      }
+      : mediaType === "intro_video"
+        ? {
+          extensions: { "video/mp4": "mp4", "video/webm": "webm" },
+          maximumBytes: 50 * 1024 * 1024
+        }
+        : null;
+    if (!mediaConfig || !mediaConfig.extensions[contentType]) {
+      throw new HttpError(415, "Choose a JPEG, PNG or WebP photo, or an MP4 or WebM introduction video.");
+    }
+    const listingQuery = new URLSearchParams({
+      id: `eq.${listingId}`,
+      select: "id",
+      limit: "1"
+    });
+    const listings = await supabaseRequest(config, `connect_listings?${listingQuery}`);
+    if (!listings || !listings.length) throw new HttpError(404, "Profile not found.");
+    const countQuery = new URLSearchParams({
+      listing_id: `eq.${listingId}`,
+      media_type: `eq.${mediaType}`,
+      moderation_status: "neq.rejected",
+      select: "id"
+    });
+    const existing = await supabaseRequest(config, `connect_listing_media?${countQuery}`);
+    const maximumCount = mediaType === "photo" ? 5 : 1;
+    if (existing && existing.length >= maximumCount) {
+      throw new HttpError(409, mediaType === "photo"
+        ? "A profile can have up to five photos, including photos awaiting review."
+        : "A profile can have one introduction video.");
+    }
+    const buffer = await readRequestBuffer(request, mediaConfig.maximumBytes);
+    if (!buffer.length) throw new HttpError(400, "The selected media file is empty.");
+    const objectPath = `listings/${listingId}/${crypto.randomUUID()}.${mediaConfig.extensions[contentType]}`;
+    await uploadStorageObject(config, objectPath, contentType, buffer, "ladies-connect-media");
+    let saved;
+    try {
+      saved = await supabaseRequest(config, "connect_listing_media?select=id,listing_id,media_type,moderation_status", {
+        method: "POST",
+        body: {
+          listing_id: listingId,
+          media_type: mediaType,
+          object_path: objectPath,
+          moderation_status: "pending"
+        },
+        prefer: "return=representation"
+      });
+      if (!saved || !saved.length) {
+        throw new HttpError(502, "The uploaded media could not be saved to the profile.");
+      }
+    } catch (error) {
+      try {
+        await deleteStorageObjects(config, "ladies-connect-media", [objectPath]);
+      } catch (cleanupError) {
+        throw new HttpError(502, `${error.message} The uploaded media could not be cleaned up: ${cleanupError.message}`);
+      }
+      throw error;
+    }
+    sendJson(response, 201, saved && saved[0]);
+    return true;
+  }
+
   if (pathname === "/api/admin/connect/members" && request.method === "GET") {
     const members = await supabaseRequest(config, "connect_members?select=user_id,member_type,date_of_birth,status,age_verified,created_at,reviewed_at&order=created_at.desc&limit=100");
     if (!members || !members.length) {
@@ -1075,7 +1589,7 @@ async function handleAdminApi(request, response, requestUrl) {
   if (!config.configured) throw new HttpError(503, "Admin service is not configured in Railway.");
 
   if (pathname.startsWith("/api/admin/connect/")) {
-    const handled = await handleConnectAdminApi(pathname, request, response, config);
+    const handled = await handleConnectAdminApi(pathname, request, response, config, requestUrl);
     if (handled) return;
   }
 
@@ -1362,6 +1876,23 @@ async function handleRequest(request, response) {
       }
       if (!response.headersSent) {
         sendJson(response, status, { error: error.message || "Payment request failed." });
+      } else {
+        response.destroy();
+      }
+    }
+    return;
+  }
+
+  if (requestUrl.pathname.startsWith("/api/connect/")) {
+    try {
+      await handlePublicConnectApi(request, response, requestUrl);
+    } catch (error) {
+      const status = error instanceof HttpError ? error.status : 502;
+      if (!(error instanceof HttpError)) {
+        console.error(`Ladies Connect request failed: ${error.message}`);
+      }
+      if (!response.headersSent) {
+        sendJson(response, status, { error: error.message || "Ladies Connect request failed." });
       } else {
         response.destroy();
       }

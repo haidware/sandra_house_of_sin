@@ -1,11 +1,13 @@
 (() => {
-  const memberList = document.querySelector("#connect-admin-members");
+  const listingList = document.querySelector("#connect-admin-listings");
   const interestList = document.querySelector("#connect-admin-interests");
-  const reportList = document.querySelector("#connect-admin-reports");
+  const createInterestList = document.querySelector("#connect-admin-create-interests");
   const interestForm = document.querySelector("#connect-admin-interest-form");
+  const createForm = document.querySelector("#connect-admin-create-form");
+  const whatsappForm = document.querySelector("#connect-admin-whatsapp-form");
   const refreshButton = document.querySelector("#connect-admin-refresh");
-  const namesById = new Map();
   let connectLoaded = false;
+  let interests = [];
 
   function makeElement(tag, className, text) {
     const node = document.createElement(tag);
@@ -24,182 +26,98 @@
   }
 
   function setEmpty(container, text) {
-    const message = makeElement("p", "connect-admin-empty", text);
-    container.replaceChildren(message);
+    container.replaceChildren(makeElement("p", "connect-admin-empty", text));
   }
 
   async function loadConnectData() {
-    showNotice("Loading Ladies Connect moderation data…");
+    showNotice("Loading Ladies Connect profiles…");
     try {
-      const [members, interests, reports] = await Promise.all([
-        adminRequest("/api/admin/connect/members"),
+      const [listings, interestRows, settings] = await Promise.all([
+        adminRequest("/api/admin/connect/listings"),
         adminRequest("/api/admin/connect/interests"),
-        adminRequest("/api/admin/connect/reports")
+        adminRequest("/api/admin/connect/settings")
       ]);
-      namesById.clear();
-      for (const member of members) {
-        namesById.set(member.user_id, member.profile?.display_name || member.user_id);
-      }
-      renderMembers(members);
+      interests = interestRows || [];
+      whatsappForm.elements.admin_whatsapp_number.value = settings.admin_whatsapp_number || "";
       renderInterests(interests);
-      renderReports(reports);
+      renderInterestOptions(createInterestList);
+      renderListings(listings || []);
       connectLoaded = true;
-      showNotice("Ladies Connect moderation data loaded.", "success");
+      showNotice("Ladies Connect profiles loaded.", "success");
     } catch (error) {
-      showNotice(`Could not load Ladies Connect moderation data: ${error.message}`, "error");
+      showNotice(`Could not load Ladies Connect profiles: ${error.message}`, "error");
     }
   }
 
-  function renderMembers(members) {
-    memberList.replaceChildren();
-    if (!members.length) {
-      setEmpty(memberList, "No member applications have been submitted.");
+  function renderInterestOptions(container, selectedIds = []) {
+    const selected = new Set(selectedIds);
+    container.replaceChildren();
+    const active = interests.filter((interest) => interest.is_active);
+    if (!active.length) {
+      setEmpty(container, "Add an active interest to make it available for profiles.");
       return;
     }
-    for (const member of members) {
-      const card = makeElement("article", "connect-admin-card");
-      const profile = member.profile;
-      const displayName = profile?.display_name || "Profile setup not started";
-      namesById.set(member.user_id, displayName);
-      const heading = makeElement("div", "admin-list-heading");
-      heading.append(makeElement("h3", "", displayName));
-      const state = makeElement("span", `connect-admin-member-state${["rejected", "suspended"].includes(member.status) ? ` is-${member.status}` : ""}`, member.status);
-      heading.append(state);
-      card.append(heading);
-
-      const age = calculateAge(member.date_of_birth);
-      card.append(makeElement(
-        "p",
-        "",
-        `${member.member_type === "lady" ? "Lady" : "Guest"} · Date of birth: ${member.date_of_birth} · Submitted age: ${age || "unavailable"} · Adult verified: ${member.age_verified ? "Yes" : "No"}`
-      ));
-      if (profile) {
-        card.append(makeElement("p", "", `${profile.location || "No location"} · Profile review: ${profile.moderation_status} · ${profile.is_visible ? "Visible" : "Hidden"}${profile.is_featured ? " · Featured" : ""}`));
-        if (profile.biography) card.append(makeElement("p", "", profile.biography));
-      }
-      if (member.interests.length) card.append(makeElement("p", "", `Selected interests: ${member.interests.join(", ")}`));
-
-      if (member.member_type === "lady" && profile) {
-        const featureForm = makeElement("form", "connect-admin-feature-form");
-        const approvedLabel = makeElement("label");
-        const approved = document.createElement("input");
-        approved.type = "checkbox";
-        approved.checked = profile.moderation_status === "approved";
-        approvedLabel.append(approved, makeElement("span", "", "Profile text reviewed and approved"));
-        const canPublish = () => member.status === "approved" && member.age_verified && age >= 18 && approved.checked;
-        const visibleLabel = makeElement("label");
-        const visible = document.createElement("input");
-        visible.type = "checkbox";
-        visible.checked = profile.is_visible;
-        visible.disabled = !canPublish();
-        visibleLabel.append(visible, makeElement("span", "", "Visible to approved members"));
-        const featuredLabel = makeElement("label");
-        const featured = document.createElement("input");
-        featured.type = "checkbox";
-        featured.checked = profile.is_featured;
-        featured.disabled = !canPublish();
-        featuredLabel.append(featured, makeElement("span", "", "Feature profile"));
-        approved.addEventListener("change", () => {
-          visible.disabled = !canPublish();
-          featured.disabled = !canPublish();
-          if (!approved.checked) {
-            visible.checked = false;
-            featured.checked = false;
-          }
-        });
-        const saveProfile = makeElement("button", "", "Save profile settings");
-        saveProfile.type = "submit";
-        featureForm.append(approvedLabel, visibleLabel, featuredLabel, saveProfile);
-        featureForm.addEventListener("submit", (event) => {
-          event.preventDefault();
-          adminRequest(`/api/admin/connect/profiles/${encodeURIComponent(member.user_id)}`, {
-            method: "PATCH",
-            body: {
-              moderation_status: approved.checked ? "approved" : "rejected",
-              is_visible: visible.checked,
-              is_featured: featured.checked
-            }
-          }).then(loadConnectData).catch((error) => {
-            showNotice(`Could not update profile settings: ${error.message}`, "error");
-          });
-        });
-        card.append(featureForm);
-      }
-
-      if (member.media.length) {
-        const details = document.createElement("details");
-        const summary = makeElement("summary", "", `Review media (${member.media.length})`);
-        details.append(summary);
-        const mediaList = makeElement("div", "connect-admin-media-list");
-        for (const media of member.media) mediaList.append(renderMedia(media));
-        details.append(mediaList);
-        card.append(details);
-      } else {
-        card.append(makeElement("p", "", "No profile media uploaded."));
-      }
-
-      const form = makeElement("form", "connect-admin-review-form");
-      const verificationLabel = makeElement("label", "connect-admin-check");
-      const verified = document.createElement("input");
-      verified.type = "checkbox";
-      verified.checked = Boolean(member.age_verified);
-      verificationLabel.append(
-        verified,
-        makeElement("span", "", "I have verified this member is 18 or older using the approved review process. No ID document is stored here.")
-      );
-      const outcomeLabel = makeElement("label");
-      outcomeLabel.append(makeElement("span", "", "Account review"));
-      const outcome = document.createElement("select");
-      for (const [value, label] of [
-        ["approved", "Approve"],
-        ["rejected", "Reject"],
-        ["suspended", "Suspend"]
-      ]) outcome.add(new Option(label, value));
-      outcome.value = ["approved", "rejected", "suspended"].includes(member.status) ? member.status : "approved";
-      outcomeLabel.append(outcome);
-      const save = makeElement("button", "button button-gold", "Save review");
-      save.type = "submit";
-      form.append(verificationLabel, outcomeLabel, save);
-      form.addEventListener("submit", (event) => {
-        event.preventDefault();
-        if (outcome.value === "approved" && !verified.checked) {
-          showNotice("Confirm adult verification before approving this account.", "error");
-          return;
-        }
-        adminRequest(`/api/admin/connect/members/${encodeURIComponent(member.user_id)}`, {
-          method: "PATCH",
-          body: { status: outcome.value, age_verified: verified.checked }
-        }).then(loadConnectData).catch((error) => {
-          showNotice(`Could not review member: ${error.message}`, "error");
-        });
-      });
-      card.append(form);
-      memberList.append(card);
+    for (const interest of active) {
+      const label = makeElement("label", "connect-admin-interest-option");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.name = "interest_id";
+      checkbox.value = interest.id;
+      checkbox.checked = selected.has(interest.id);
+      label.append(checkbox, makeElement("span", "", interest.name));
+      container.append(label);
     }
   }
 
-  function calculateAge(dateOfBirth) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth || "")) return 0;
-    const birth = new Date(`${dateOfBirth}T00:00:00.000Z`);
-    if (Number.isNaN(birth.getTime()) || birth.toISOString().slice(0, 10) !== dateOfBirth) return 0;
-    const today = new Date();
-    let age = today.getUTCFullYear() - birth.getUTCFullYear();
-    if (
-      today.getUTCMonth() < birth.getUTCMonth()
-      || (today.getUTCMonth() === birth.getUTCMonth() && today.getUTCDate() < birth.getUTCDate())
-    ) age -= 1;
-    return age;
+  function selectedInterestIds(container) {
+    return [...container.querySelectorAll('input[name="interest_id"]:checked')].map((input) => input.value);
+  }
+
+  function renderInterests(rows) {
+    interestList.replaceChildren();
+    if (!rows.length) {
+      setEmpty(interestList, "No interests are configured yet.");
+      return;
+    }
+    for (const interest of rows) {
+      const row = makeElement("div", `connect-admin-interest-row${interest.is_active ? "" : " is-inactive"}`);
+      row.append(makeElement("span", "", interest.name));
+      row.append(makeButton(interest.is_active ? "Deactivate" : "Activate", async () => {
+        await adminRequest(`/api/admin/connect/interests/${encodeURIComponent(interest.id)}`, {
+          method: "PATCH",
+          body: { is_active: !interest.is_active }
+        });
+        await loadConnectData();
+      }));
+      interestList.append(row);
+    }
+  }
+
+  function profilePayload(form, options = {}) {
+    return {
+      display_name: String(form.elements.display_name.value || "").trim(),
+      age: Number(form.elements.age.value),
+      location: String(form.elements.location.value || "").trim(),
+      biography: String(form.elements.biography.value || "").trim(),
+      adult_verified: form.elements.adult_verified.checked,
+      consent_confirmed: form.elements.consent_confirmed.checked,
+      is_published: options.is_published === undefined ? false : options.is_published,
+      is_featured: options.is_featured === undefined ? false : options.is_featured,
+      interest_ids: selectedInterestIds(form)
+    };
   }
 
   function renderMedia(media) {
     const card = makeElement("article", "connect-admin-media");
-    card.dataset.mediaId = media.id;
-    card.append(makeElement("p", "", `${media.media_type === "photo" ? "Photo" : "Introduction video"} · ${media.moderation_status}`));
+    card.append(makeElement(
+      "p",
+      "",
+      `${media.media_type === "photo" ? "Photo" : "Introduction video"} · ${media.moderation_status}`
+    ));
     const preview = makeElement("div", "connect-admin-media-preview", "Private preview available for five minutes.");
     card.append(preview);
-    const actions = makeElement("div", "connect-admin-media-actions");
-    actions.append(makeButton("Preview", async () => {
-      const result = await adminRequest(`/api/admin/connect/media/${encodeURIComponent(media.id)}`);
+    card.append(makeButton("Preview", async () => {
+      const result = await adminRequest(`/api/admin/connect/listing-media/${encodeURIComponent(media.id)}`);
       const node = media.media_type === "photo" ? document.createElement("img") : document.createElement("video");
       node.src = result.signed_url;
       if (node instanceof HTMLVideoElement) {
@@ -207,77 +125,231 @@
         node.playsInline = true;
         node.preload = "metadata";
       } else {
-        node.alt = "Private member media for admin review";
+        node.alt = "Private profile media for admin review";
       }
       preview.replaceChildren(node);
     }));
-    for (const [status, label] of [["approved", "Approve"], ["rejected", "Reject"]]) {
-      if (media.moderation_status === status) continue;
-      actions.append(makeButton(label, async () => {
-        await adminRequest(`/api/admin/connect/media/${encodeURIComponent(media.id)}`, {
+    if (media.moderation_status !== "approved") {
+      card.append(makeButton("Approve", async () => {
+        await adminRequest(`/api/admin/connect/listing-media/${encodeURIComponent(media.id)}`, {
           method: "PATCH",
-          body: { moderation_status: status }
+          body: { moderation_status: "approved" }
         });
         await loadConnectData();
       }));
     }
-    card.append(actions);
+    if (media.moderation_status !== "rejected") {
+      card.append(makeButton("Reject", async () => {
+        await adminRequest(`/api/admin/connect/listing-media/${encodeURIComponent(media.id)}`, {
+          method: "PATCH",
+          body: { moderation_status: "rejected" }
+        });
+        await loadConnectData();
+      }));
+    }
+    card.append(makeButton("Delete", async () => {
+      await adminRequest(`/api/admin/connect/listing-media/${encodeURIComponent(media.id)}`, { method: "DELETE" });
+      await loadConnectData();
+    }));
     return card;
   }
 
-  function renderInterests(interests) {
-    interestList.replaceChildren();
-    if (!interests.length) {
-      setEmpty(interestList, "No interests are configured yet.");
-      return;
+  async function uploadMedia(listingId, file, mediaType) {
+    const acceptedTypes = mediaType === "photo"
+      ? ["image/jpeg", "image/png", "image/webp"]
+      : ["video/mp4", "video/webm"];
+    const maximumBytes = mediaType === "photo" ? 10 * 1024 * 1024 : 50 * 1024 * 1024;
+    if (!acceptedTypes.includes(file.type) || !file.size || file.size > maximumBytes) {
+      throw new Error(mediaType === "photo"
+        ? "Choose a JPG, PNG or WebP photo no larger than 10 MB."
+        : "Choose an MP4 or WebM video no larger than 50 MB.");
     }
-    for (const interest of interests) {
-      const row = makeElement("div", `connect-admin-interest-row${interest.is_active ? "" : " is-inactive"}`);
-      row.append(makeElement("span", "", interest.name));
-      row.append(makeButton(
-        interest.is_active ? "Deactivate" : "Activate",
-        async () => {
-          await adminRequest(`/api/admin/connect/interests/${encodeURIComponent(interest.id)}`, {
-            method: "PATCH",
-            body: { is_active: !interest.is_active }
-          });
-          await loadConnectData();
-        }
-      ));
-      interestList.append(row);
-    }
+    await adminRequest(`/api/admin/connect/listings/${encodeURIComponent(listingId)}/media?type=${mediaType}`, {
+      method: "POST",
+      headers: { "Content-Type": file.type },
+      body: file
+    });
   }
 
-  function renderReports(reports) {
-    reportList.replaceChildren();
-    if (!reports.length) {
-      setEmpty(reportList, "There are no open reports.");
+  function renderListing(listing) {
+    const card = makeElement("article", "connect-admin-card");
+    const header = makeElement("div", "admin-list-heading");
+    header.append(makeElement("h3", "", listing.display_name));
+    const state = makeElement(
+      "span",
+      `connect-admin-member-state${listing.is_published ? "" : " is-draft"}`,
+      listing.is_published ? "Published" : "Draft"
+    );
+    header.append(state);
+    card.append(header);
+    card.append(makeElement(
+      "p",
+      "connect-admin-verification-status",
+      `Age ${listing.age} · Adult verified: ${listing.adult_verified ? "Yes" : "No"} · Consent recorded: ${listing.consent_confirmed ? "Yes" : "No"}`
+    ));
+
+    const edit = makeElement("form", "connect-admin-profile-form connect-admin-edit-form");
+    const nameLabel = makeElement("label");
+    nameLabel.append(makeElement("span", "", "Display name"));
+    const displayName = document.createElement("input");
+    displayName.name = "display_name";
+    displayName.maxLength = 80;
+    displayName.required = true;
+    displayName.value = listing.display_name;
+    nameLabel.append(displayName);
+    const ageLabel = makeElement("label");
+    ageLabel.append(makeElement("span", "", "Age"));
+    const age = document.createElement("input");
+    age.name = "age";
+    age.type = "number";
+    age.min = "18";
+    age.max = "120";
+    age.step = "1";
+    age.required = true;
+    age.value = listing.age;
+    ageLabel.append(age);
+    const locationLabel = makeElement("label");
+    locationLabel.append(makeElement("span", "", "Location"));
+    const location = document.createElement("input");
+    location.name = "location";
+    location.maxLength = 120;
+    location.value = listing.location || "";
+    locationLabel.append(location);
+    const biographyLabel = makeElement("label", "connect-admin-wide");
+    biographyLabel.append(makeElement("span", "", "About her"));
+    const biography = document.createElement("textarea");
+    biography.name = "biography";
+    biography.maxLength = 1000;
+    biography.rows = 4;
+    biography.value = listing.biography || "";
+    biographyLabel.append(biography);
+    edit.append(nameLabel, ageLabel, locationLabel, biographyLabel);
+
+    const interestField = makeElement("fieldset", "connect-admin-fieldset connect-admin-wide");
+    interestField.append(makeElement("legend", "", "Interests"));
+    const interestOptions = makeElement("div", "connect-admin-interest-options");
+    renderInterestOptions(interestOptions, listing.interest_ids || []);
+    interestField.append(interestOptions);
+    edit.append(interestField);
+
+    for (const [field, labelText] of [
+      ["adult_verified", "I verified that she is at least 18 years old."],
+      ["consent_confirmed", "She consented to this profile and its approved media being published."],
+      ["is_published", "Publish this profile after its photo is approved."],
+      ["is_featured", "Feature this profile"]
+    ]) {
+      const label = makeElement("label", "connect-admin-check connect-admin-wide");
+      const checkbox = document.createElement("input");
+      checkbox.name = field;
+      checkbox.type = "checkbox";
+      checkbox.checked = Boolean(listing[field]);
+      label.append(checkbox, makeElement("span", "", labelText));
+      edit.append(label);
+    }
+    const publishedInput = edit.elements.is_published;
+    const featuredInput = edit.elements.is_featured;
+    const verifiedInput = edit.elements.adult_verified;
+    const consentInput = edit.elements.consent_confirmed;
+    const updatePublishControls = () => {
+      const ready = verifiedInput.checked && consentInput.checked;
+      publishedInput.disabled = !ready;
+      featuredInput.disabled = !publishedInput.checked;
+      if (!publishedInput.checked) featuredInput.checked = false;
+      if (!ready) publishedInput.checked = false;
+    };
+    verifiedInput.addEventListener("change", updatePublishControls);
+    consentInput.addEventListener("change", updatePublishControls);
+    publishedInput.addEventListener("change", updatePublishControls);
+    updatePublishControls();
+
+    const save = makeElement("button", "button button-gold connect-admin-wide", "Save profile");
+    save.type = "submit";
+    edit.append(save);
+    edit.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const payload = profilePayload(edit, {
+        is_published: publishedInput.checked,
+        is_featured: featuredInput.checked
+      });
+      adminRequest(`/api/admin/connect/listings/${encodeURIComponent(listing.id)}`, {
+        method: "PATCH",
+        body: payload
+      }).then(loadConnectData).catch((error) => {
+        showNotice(`Could not save profile: ${error.message}`, "error");
+      });
+    });
+    card.append(edit);
+
+    const mediaSection = makeElement("section", "connect-admin-listing-media");
+    mediaSection.append(makeElement("h4", "", "Photos & introduction video"));
+    mediaSection.append(makeElement(
+      "p",
+      "",
+      "Upload up to five photos and one video. New media stays private until you approve it."
+    ));
+    const uploadForm = makeElement("div", "connect-admin-upload-grid");
+    const photoLabel = makeElement("label");
+    photoLabel.append(makeElement("span", "", "Photos (JPEG, PNG or WebP · 10 MB max each)"));
+    const photos = document.createElement("input");
+    photos.type = "file";
+    photos.accept = "image/jpeg,image/png,image/webp";
+    photos.multiple = true;
+    photoLabel.append(photos);
+    const uploadPhotos = makeButton("Upload photos", async () => {
+      if (!photos.files.length) throw new Error("Choose at least one photo.");
+      for (const file of photos.files) await uploadMedia(listing.id, file, "photo");
+      await loadConnectData();
+    }, "button button-outline");
+    const videoLabel = makeElement("label");
+    videoLabel.append(makeElement("span", "", "Introduction video (MP4 or WebM · 50 MB max)"));
+    const video = document.createElement("input");
+    video.type = "file";
+    video.accept = "video/mp4,video/webm";
+    videoLabel.append(video);
+    const uploadVideo = makeButton("Upload video", async () => {
+      if (!video.files.length) throw new Error("Choose an introduction video.");
+      await uploadMedia(listing.id, video.files[0], "intro_video");
+      await loadConnectData();
+    }, "button button-outline");
+    uploadForm.append(photoLabel, uploadPhotos, videoLabel, uploadVideo);
+    mediaSection.append(uploadForm);
+    const mediaGrid = makeElement("div", "connect-admin-media-list");
+    if (listing.media && listing.media.length) {
+      for (const media of listing.media) mediaGrid.append(renderMedia(media));
+    } else {
+      setEmpty(mediaGrid, "No media has been uploaded.");
+    }
+    mediaSection.append(mediaGrid);
+    card.append(mediaSection);
+
+    card.append(makeButton("Delete profile", async () => {
+      if (!window.confirm(`Permanently delete ${listing.display_name}'s profile and its uploaded media?`)) return;
+      await adminRequest(`/api/admin/connect/listings/${encodeURIComponent(listing.id)}`, { method: "DELETE" });
+      await loadConnectData();
+    }));
+    return card;
+  }
+
+  function renderListings(listings) {
+    listingList.replaceChildren();
+    if (!listings.length) {
+      setEmpty(listingList, "No profiles yet. Create a profile for a lady above.");
       return;
     }
-    for (const report of reports) {
-      const card = makeElement("article", "connect-admin-card");
-      card.append(makeElement("h3", "", `${report.reason.replaceAll("_", " ")} · ${namesById.get(report.reported_id) || "Member"}`));
-      card.append(makeElement("p", "", `Reported by ${namesById.get(report.reporter_id) || report.reporter_id} · ${new Date(report.created_at).toLocaleString()}`));
-      if (report.details) card.append(makeElement("p", "", report.details));
-      const actions = makeElement("div", "connect-admin-report-actions");
-      actions.append(makeButton("Mark resolved", async () => {
-        await adminRequest(`/api/admin/connect/reports/${encodeURIComponent(report.id)}`, {
-          method: "PATCH",
-          body: { status: "resolved" }
-        });
-        await loadConnectData();
-      }));
-      actions.append(makeButton("Dismiss", async () => {
-        await adminRequest(`/api/admin/connect/reports/${encodeURIComponent(report.id)}`, {
-          method: "PATCH",
-          body: { status: "dismissed" }
-        });
-        await loadConnectData();
-      }));
-      card.append(actions);
-      reportList.append(card);
-    }
+    for (const listing of listings) listingList.append(renderListing(listing));
   }
+
+  whatsappForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    adminRequest("/api/admin/connect/settings", {
+      method: "PATCH",
+      body: {
+        admin_whatsapp_number: String(whatsappForm.elements.admin_whatsapp_number.value || "").trim()
+      }
+    }).then(loadConnectData).catch((error) => {
+      showNotice(`Could not save the admin WhatsApp number: ${error.message}`, "error");
+    });
+  });
 
   interestForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -290,6 +362,19 @@
       return loadConnectData();
     }).catch((error) => showNotice(`Could not add interest: ${error.message}`, "error"));
   });
+
+  createForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const payload = profilePayload(createForm);
+    adminRequest("/api/admin/connect/listings", {
+      method: "POST",
+      body: payload
+    }).then(() => {
+      createForm.reset();
+      return loadConnectData();
+    }).catch((error) => showNotice(`Could not create profile: ${error.message}`, "error"));
+  });
+
   refreshButton.addEventListener("click", loadConnectData);
   document.querySelector('[data-admin-tab="ladies"]').addEventListener("click", () => {
     if (!connectLoaded) loadConnectData();

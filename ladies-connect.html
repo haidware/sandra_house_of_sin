@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#080707">
+    <meta name="description" content="Meet the ladies of Sandra's House of Sin. A private, adults-only space for verified members to discover and connect.">
+    <title>Ladies Connect | Sandra's House of Sin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=20261213">
+    <link rel="stylesheet" href="ladies-connect.css?v=20261213">
+  </head>
+  <body class="connect-page">
+    <header class="nav-wrap">
+      <nav class="nav" aria-label="Main navigation">
+        <a class="brand" href="index.html" aria-label="Sandra's House of Sin home">
+          <img class="brand-logo" src="assets/sandras-house-of-sin-logo.png" alt="Sandra's House of Sin">
+        </a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-label="Open menu">
+          <span></span><span></span>
+        </button>
+        <div class="nav-links">
+          <a href="ladies-connect.html">Meet the Ladies</a>
+          <a href="#discover">Discover</a>
+          <a href="#favorites">Favorites</a>
+          <a href="#join">Join the Ladies</a>
+          <a href="events.html">Events</a>
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <section class="connect-hero" id="meet">
+        <div class="connect-hero-shade"></div>
+        <div class="connect-container connect-hero-content">
+          <p class="connect-kicker">SANDRA'S HOUSE OF SIN · 18+ ONLY</p>
+          <h1>Meet the<br><em>ladies.</em></h1>
+          <p>Discover the people behind the nights. Connect at your own pace in a private community built around consent, discretion and genuine mutual interest.</p>
+          <div class="connect-hero-actions">
+            <a class="button button-gold" href="#discover">Discover</a>
+            <a class="button button-outline" href="#join">Join the Ladies</a>
+          </div>
+          <span class="connect-privacy-note">Only approved adult members can view profiles. No phone numbers are shown publicly.</span>
+        </div>
+      </section>
+
+      <section class="connect-account-section" id="join">
+        <div class="connect-container">
+          <div class="connect-section-heading">
+            <p class="connect-kicker">A PRIVATE COMMUNITY</p>
+            <h2>Join Ladies <em>Connect.</em></h2>
+            <p>Every account is reviewed before it can discover profiles or start a conversation. Ladies can build a profile; guests can browse and request a connection.</p>
+          </div>
+          <p class="connect-notice" id="connect-notice" role="status" aria-live="polite"></p>
+
+          <section class="connect-auth-grid" id="connect-auth">
+            <form class="connect-panel connect-form" id="connect-signup-form">
+              <p class="connect-kicker">CREATE ACCOUNT</p>
+              <h3>Join the community</h3>
+              <label>Display name
+                <input name="display_name" type="text" maxlength="80" autocomplete="nickname" required>
+              </label>
+              <label>Email
+                <input name="email" type="email" maxlength="254" autocomplete="email" required>
+              </label>
+              <label>Password
+                <input name="password" type="password" minlength="12" autocomplete="new-password" required>
+                <small>Use at least 12 characters.</small>
+              </label>
+              <label>Account type
+                <select name="member_type" required>
+                  <option value="lady">I am one of the ladies</option>
+                  <option value="guest">I am a guest</option>
+                </select>
+              </label>
+              <label>Date of birth
+                <input name="date_of_birth" type="date" autocomplete="bday" required>
+              </label>
+              <label class="connect-consent">
+                <input name="adult_consent" type="checkbox" required>
+                <span>I confirm I am at least 18, agree to the community rules, and consent to admin review of my account before it becomes active.</span>
+              </label>
+              <p class="connect-form-note">Do not upload identity documents. An administrator will verify adult eligibility through the site's separate review process.</p>
+              <button class="button button-gold" type="submit">Create account</button>
+            </form>
+
+            <form class="connect-panel connect-form" id="connect-signin-form">
+              <p class="connect-kicker">WELCOME BACK</p>
+              <h3>Member sign in</h3>
+              <label>Email
+                <input name="email" type="email" autocomplete="email" required>
+              </label>
+              <label>Password
+                <input name="password" type="password" autocomplete="current-password" required>
+              </label>
+              <button class="button button-outline" type="submit">Sign in</button>
+              <button class="connect-text-button" id="connect-reset-password" type="button">Send a password reset email</button>
+              <p class="connect-form-note">A password reset link will be sent to the email address above.</p>
+            </form>
+          </section>
+
+          <section class="connect-application" id="connect-application" hidden>
+            <div class="connect-member-heading">
+              <div>
+                <p class="connect-kicker" id="connect-member-type"></p>
+                <h3 id="connect-welcome"></h3>
+              </div>
+              <button class="button button-outline" type="button" id="connect-signout">Sign out</button>
+            </div>
+
+            <section class="connect-panel connect-pending" id="connect-pending" hidden>
+              <span class="connect-state-mark">◈</span>
+              <div>
+                <h3 id="connect-pending-title">Your account is under review</h3>
+                <p id="connect-pending-copy">An administrator will review your account and verify that you are an adult. Discovery and messaging unlock after approval.</p>
+              </div>
+            </section>
+
+            <section class="connect-dashboard" id="connect-dashboard" hidden>
+              <div class="connect-stats" id="connect-stats" aria-label="Profile engagement">
+                <article><strong id="stat-views">0</strong><span>Profile views</span></article>
+                <article><strong id="stat-likes">0</strong><span>Requests received</span></article>
+                <article><strong id="stat-connections">0</strong><span>Connections</span></article>
+                <article><strong id="stat-messages">0</strong><span>Messages</span></article>
+              </div>
+
+              <section class="connect-profile-editor connect-panel" id="lady-profile" hidden>
+                <div class="connect-panel-heading">
+                  <div><p class="connect-kicker">YOUR PROFILE</p><h3>Make it yours</h3></div>
+                  <span class="connect-review-badge">Profile and media are reviewed before appearing publicly.</span>
+                </div>
+                <form id="connect-profile-form" class="connect-form">
+                  <div class="connect-fields">
+                    <label>Display name
+                      <input name="display_name" maxlength="80" required>
+                    </label>
+                    <label>Location
+                      <input name="location" maxlength="120" placeholder="City or area" required>
+                    </label>
+                    <label class="connect-field-wide">About you
+                      <textarea name="biography" maxlength="1000" rows="5" placeholder="Share a little about yourself and what you enjoy. Keep it respectful and non-explicit."></textarea>
+                    </label>
+                  </div>
+                  <fieldset class="connect-interest-fieldset">
+                    <legend>Things you are into</legend>
+                    <p>Select from the interests managed by Sandra's admin team.</p>
+                    <div class="connect-interest-list" id="connect-interest-list"></div>
+                  </fieldset>
+                  <label class="connect-toggle">
+                    <input name="is_visible" type="checkbox">
+                    <span><strong>Show my profile to approved members</strong><small>You can hide your profile at any time. Pending and rejected profiles are never discoverable.</small></span>
+                  </label>
+                  <fieldset class="connect-whatsapp-fieldset">
+                    <legend>Optional WhatsApp contact</legend>
+                    <p>Your number stays private. It is shared only with an accepted connection and only when you enable this option.</p>
+                    <label class="connect-toggle">
+                      <input name="whatsapp_enabled" type="checkbox">
+                      <span><strong>Allow accepted connections to contact me on WhatsApp</strong></span>
+                    </label>
+                    <label>WhatsApp number
+                      <input name="whatsapp_number" type="tel" inputmode="tel" maxlength="16" placeholder="+2348012345678">
+                    </label>
+                  </fieldset>
+                  <button class="button button-gold" type="submit">Save profile</button>
+                </form>
+
+                <div class="connect-media-manager">
+                  <div class="connect-panel-heading">
+                    <div><p class="connect-kicker">PROFILE MEDIA</p><h3>Photos & introduction video</h3></div>
+                  </div>
+                  <p>Upload up to five photos and one short introduction video (MP4 or WebM, max 50 MB). Media stays private until reviewed and approved.</p>
+                  <form id="connect-media-form" class="connect-media-form">
+                    <label>Photos
+                      <input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+                    </label>
+                    <button class="button button-outline" type="submit">Upload selected photos</button>
+                    <label>Introduction video
+                      <input name="intro_video" type="file" accept="video/mp4,video/webm">
+                    </label>
+                    <button class="button button-outline" type="button" id="connect-upload-video">Upload introduction video</button>
+                  </form>
+                  <div class="connect-media-grid" id="connect-my-media"></div>
+                </div>
+              </section>
+
+              <nav class="connect-tabs" id="connect-tabs" aria-label="Ladies Connect">
+                <a class="is-active" href="#discover">Discover</a>
+                <a href="#connections">Connections & requests</a>
+                <a href="#lady-profile" id="connect-profile-tab" hidden>My profile</a>
+              </nav>
+
+              <section class="connect-discover-section" id="discover">
+                <div class="connect-panel-heading">
+                  <div><p class="connect-kicker">FIND YOUR CONNECTION</p><h3>Meet the ladies</h3></div>
+                  <p>Like a profile to send a connection request, or pass to move on. A connection is mutual only when accepted.</p>
+                </div>
+                <form class="connect-filters" id="connect-filters">
+                  <label>Location
+                    <input name="location" type="search" maxlength="120" placeholder="Any location">
+                  </label>
+                  <label>Interest
+                    <select name="interest"><option value="">All interests</option></select>
+                  </label>
+                  <button class="button button-outline" type="submit">Apply filters</button>
+                </form>
+                <div class="connect-profile-grid" id="connect-profile-grid"></div>
+              </section>
+
+              <section class="connect-favorites-section connect-discover-section" id="favorites">
+                <div class="connect-panel-heading">
+                  <div><p class="connect-kicker">SAVED FOR LATER</p><h3>Your favorites</h3></div>
+                </div>
+                <div class="connect-profile-grid" id="connect-favorites-grid"></div>
+              </section>
+
+              <section class="connect-connections-section" id="connections">
+                <div class="connect-panel-heading">
+                  <div><p class="connect-kicker">CONSENT FIRST</p><h3>Connections & requests</h3></div>
+                  <button class="button button-outline" type="button" id="connect-refresh-connections">Refresh</button>
+                </div>
+                <div class="connect-connections-list" id="connect-connections-list"></div>
+                <section class="connect-chat connect-panel" id="connect-chat" hidden>
+                  <div class="connect-panel-heading">
+                    <div><p class="connect-kicker">PRIVATE MESSAGES</p><h3 id="connect-chat-title"></h3></div>
+                    <button class="button button-outline" id="connect-chat-close" type="button">Close</button>
+                  </div>
+                  <p class="connect-form-note">Messages are text-only and available only while both members are approved and connected. Respect boundaries; block or report anyone who makes you uncomfortable.</p>
+                  <div class="connect-message-list" id="connect-message-list" aria-live="polite"></div>
+                  <form id="connect-message-form" class="connect-message-form">
+                    <label class="visually-hidden" for="connect-message-input">Message</label>
+                    <textarea id="connect-message-input" name="body" maxlength="3000" rows="3" placeholder="Write a respectful message…" required></textarea>
+                    <button class="button button-gold" type="submit">Send message</button>
+                  </form>
+                </section>
+              </section>
+            </section>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container footer-grid">
+        <a class="brand footer-brand" href="index.html"><img class="brand-logo" src="assets/sandras-house-of-sin-logo.png" alt="Sandra's House of Sin"></a>
+        <p>Private nights. Unforgettable experiences.</p>
+        <div class="footer-links"><a href="ladies-connect.html">Meet the Ladies</a><a href="events.html">Events</a><a href="mailto:hello@sandrashouseofsin.com">Contact</a></div>
+      </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-config.js"></script>
+    <script src="supabase-client.js"></script>
+    <script src="script.js"></script>
+    <script src="ladies-connect.js?v=20261213"></script>
+  </body>
+</html>

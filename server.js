@@ -462,6 +462,289 @@ async function deleteStorageObject(config, objectPath) {
   }
 }
 
+function validConnectUuid(value) {
+  if (typeof value !== "string"
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {
+    throw new HttpError(400, "Invalid Ladies Connect record ID.");
+  }
+  return value;
+}
+
+function isAdultDateOfBirth(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) return false;
+  const now = new Date();
+  let age = now.getUTCFullYear() - parsed.getUTCFullYear();
+  if (
+    now.getUTCMonth() < parsed.getUTCMonth()
+    || (now.getUTCMonth() === parsed.getUTCMonth() && now.getUTCDate() < parsed.getUTCDate())
+  ) age -= 1;
+  return age >= 18;
+}
+
+async function signedConnectMediaUrl(config, objectPath) {
+  const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
+  let response;
+  try {
+    response = await fetch(
+      `${config.supabaseUrl}/storage/v1/object/sign/ladies-connect-media/${encodedPath}`,
+      {
+        method: "POST",
+        headers: {
+          ...supabaseHeaders(config),
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ expiresIn: 300 })
+      }
+    );
+  } catch {
+    throw new HttpError(502, "Could not reach private profile media storage.");
+  }
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new HttpError(502, "Private media storage returned an invalid response.");
+  }
+  if (!response.ok || typeof result.signedURL !== "string") {
+    throw new HttpError(502, "Could not create a temporary private media preview.");
+  }
+  return new URL(result.signedURL, config.supabaseUrl).href;
+}
+
+async function handleConnectAdminApi(pathname, request, response, config) {
+  if (pathname === "/api/admin/connect/members" && request.method === "GET") {
+    const members = await supabaseRequest(config, "connect_members?select=user_id,member_type,date_of_birth,status,age_verified,created_at,reviewed_at&order=created_at.desc&limit=100");
+    if (!members || !members.length) {
+      sendJson(response, 200, []);
+      return true;
+    }
+    const memberIds = members.map((member) => member.user_id);
+    const ids = `in.(${memberIds.join(",")})`;
+    const [profiles, media, profileInterests] = await Promise.all([
+      supabaseRequest(config, `connect_profiles?user_id=${encodeURIComponent(ids)}&select=user_id,display_name,location,biography,moderation_status,is_visible,is_featured,updated_at`),
+      supabaseRequest(config, `connect_media?user_id=${encodeURIComponent(ids)}&select=id,user_id,media_type,object_path,moderation_status,created_at&order=created_at.desc`),
+      supabaseRequest(config, `connect_profile_interests?user_id=${encodeURIComponent(ids)}&select=user_id,interest_id,connect_interests(name)`)
+    ]);
+    const profileById = new Map((profiles || []).map((profile) => [profile.user_id, profile]));
+    const mediaByMember = new Map();
+    for (const item of media || []) {
+      const current = mediaByMember.get(item.user_id) || [];
+      current.push({ ...item, preview_url: "" });
+      mediaByMember.set(item.user_id, current);
+    }
+    const interestsByMember = new Map();
+    for (const item of profileInterests || []) {
+      const current = interestsByMember.get(item.user_id) || [];
+      if (item.connect_interests && item.connect_interests.name) current.push(item.connect_interests.name);
+      interestsByMember.set(item.user_id, current);
+    }
+    sendJson(response, 200, members.map((member) => ({
+      ...member,
+      profile: profileById.get(member.user_id) || null,
+      media: mediaByMember.get(member.user_id) || [],
+      interests: interestsByMember.get(member.user_id) || []
+    })));
+    return true;
+  }
+
+  if (pathname === "/api/admin/connect/interests" && request.method === "GET") {
+    const query = new URLSearchParams({
+      select: "id,name,is_active,sort_order",
+      order: "sort_order.asc,name.asc"
+    });
+    const interests = await supabaseRequest(config, `connect_interests?${query}`);
+    sendJson(response, 200, interests || []);
+    return true;
+  }
+
+  if (pathname === "/api/admin/connect/interests" && request.method === "POST") {
+    const body = await readJsonBody(request, 4096);
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    if (name.length < 2 || name.length > 60) {
+      throw new HttpError(400, "Interest names must be 2 to 60 characters.");
+    }
+    const query = new URLSearchParams({ select: "id,name,is_active,sort_order" });
+    const current = await supabaseRequest(config, "connect_interests?select=id,name&limit=1000");
+    const duplicate = Array.isArray(current)
+      && current.some((interest) => interest.name.toLowerCase() === name.toLowerCase());
+    if (duplicate) throw new HttpError(409, "That interest is already on the list.");
+    const sortOrder = Array.isArray(current) ? current.length * 10 + 10 : 10;
+    const saved = await supabaseRequest(config, `connect_interests?${query}`, {
+      method: "POST",
+      body: { name, is_active: true, sort_order: sortOrder },
+      prefer: "return=representation"
+    });
+    sendJson(response, 201, saved && saved[0]);
+    return true;
+  }
+
+  const interestMatch = pathname.match(/^\/api\/admin\/connect\/interests\/([^/]+)$/);
+  if (interestMatch && request.method === "PATCH") {
+    const interestId = validConnectUuid(interestMatch[1]);
+    const body = await readJsonBody(request, 4096);
+    if (typeof body.is_active !== "boolean") {
+      throw new HttpError(400, "Choose whether this interest is active.");
+    }
+    const query = new URLSearchParams({ id: `eq.${interestId}`, select: "id" });
+    const updated = await supabaseRequest(config, `connect_interests?${query}`, {
+      method: "PATCH",
+      body: { is_active: body.is_active },
+      prefer: "return=representation"
+    });
+    if (!updated || !updated.length) throw new HttpError(404, "Interest not found.");
+    sendJson(response, 200, { updated: true });
+    return true;
+  }
+
+  const memberMatch = pathname.match(/^\/api\/admin\/connect\/members\/([^/]+)$/);
+  if (memberMatch && request.method === "PATCH") {
+    const userId = validConnectUuid(memberMatch[1]);
+    const body = await readJsonBody(request, 4096);
+    const allowedStatuses = ["approved", "rejected", "suspended"];
+    if (!allowedStatuses.includes(body.status) || typeof body.age_verified !== "boolean") {
+      throw new HttpError(400, "Choose a valid review outcome and adult-verification status.");
+    }
+    const memberQuery = new URLSearchParams({
+      user_id: `eq.${userId}`,
+      select: "user_id,member_type,date_of_birth"
+    });
+    const members = await supabaseRequest(config, `connect_members?${memberQuery}`);
+    const member = members && members[0];
+    if (!member) throw new HttpError(404, "Member not found.");
+    if (body.status === "approved"
+      && (!body.age_verified || !isAdultDateOfBirth(member.date_of_birth))) {
+      throw new HttpError(409, "Verify that the member is at least 18 before approving the account.");
+    }
+    const ageVerified = body.status === "approved" || (body.status === "pending" && body.age_verified);
+    const updateQuery = new URLSearchParams({ user_id: `eq.${userId}`, select: "user_id" });
+    const updated = await supabaseRequest(config, `connect_members?${updateQuery}`, {
+      method: "PATCH",
+      body: {
+        status: body.status,
+        age_verified: ageVerified,
+        reviewed_at: new Date().toISOString()
+      },
+      prefer: "return=representation"
+    });
+    if (!updated || !updated.length) throw new HttpError(404, "Member not found.");
+    if (body.status !== "approved") {
+      await supabaseRequest(config, `connect_profiles?user_id=eq.${userId}`, {
+        method: "PATCH",
+        body: { is_visible: false },
+        prefer: "return=minimal"
+      });
+    }
+    sendJson(response, 200, { updated: true });
+    return true;
+  }
+
+  const profileMatch = pathname.match(/^\/api\/admin\/connect\/profiles\/([^/]+)$/);
+  if (profileMatch && request.method === "PATCH") {
+    const userId = validConnectUuid(profileMatch[1]);
+    const body = await readJsonBody(request, 4096);
+    if (typeof body.is_featured !== "boolean"
+      || typeof body.is_visible !== "boolean"
+      || !["approved", "rejected"].includes(body.moderation_status)) {
+      throw new HttpError(400, "Choose valid profile visibility and feature settings.");
+    }
+    if (body.moderation_status !== "approved" && (body.is_visible || body.is_featured)) {
+      throw new HttpError(409, "Approve the profile content before featuring it or making it visible.");
+    }
+    if (body.moderation_status === "approved" || body.is_visible || body.is_featured) {
+      const memberQuery = new URLSearchParams({
+        user_id: `eq.${userId}`,
+        member_type: "eq.lady",
+        status: "eq.approved",
+        age_verified: "eq.true",
+        select: "date_of_birth",
+        limit: "1"
+      });
+      const members = await supabaseRequest(config, `connect_members?${memberQuery}`);
+      if (!members || !members.length || !isAdultDateOfBirth(members[0].date_of_birth)) {
+        throw new HttpError(409, "Only an approved, verified adult lady profile can be approved, featured or made visible.");
+      }
+    }
+    const query = new URLSearchParams({ user_id: `eq.${userId}`, select: "user_id" });
+    const updated = await supabaseRequest(config, `connect_profiles?${query}`, {
+      method: "PATCH",
+      body: {
+        moderation_status: body.moderation_status,
+        is_featured: body.is_featured,
+        is_visible: body.moderation_status === "approved" && body.is_visible
+      },
+      prefer: "return=representation"
+    });
+    if (!updated || !updated.length) throw new HttpError(404, "Profile not found.");
+    sendJson(response, 200, { updated: true });
+    return true;
+  }
+
+  if (pathname === "/api/admin/connect/reports" && request.method === "GET") {
+    const query = new URLSearchParams({
+      select: "id,reporter_id,reported_id,reason,details,status,created_at",
+      status: "eq.open",
+      order: "created_at.desc",
+      limit: "100"
+    });
+    const reports = await supabaseRequest(config, `connect_reports?${query}`);
+    sendJson(response, 200, reports || []);
+    return true;
+  }
+
+  const reportMatch = pathname.match(/^\/api\/admin\/connect\/reports\/([^/]+)$/);
+  if (reportMatch && request.method === "PATCH") {
+    const reportId = validConnectUuid(reportMatch[1]);
+    const body = await readJsonBody(request, 4096);
+    if (!["resolved", "dismissed"].includes(body.status)) {
+      throw new HttpError(400, "Choose a valid report outcome.");
+    }
+    const query = new URLSearchParams({ id: `eq.${reportId}`, select: "id" });
+    const updated = await supabaseRequest(config, `connect_reports?${query}`, {
+      method: "PATCH",
+      body: { status: body.status, reviewed_at: new Date().toISOString() },
+      prefer: "return=representation"
+    });
+    if (!updated || !updated.length) throw new HttpError(404, "Report not found.");
+    sendJson(response, 200, { updated: true });
+    return true;
+  }
+
+  const mediaMatch = pathname.match(/^\/api\/admin\/connect\/media\/([^/]+)$/);
+  if (mediaMatch && request.method === "GET") {
+    const mediaId = validConnectUuid(mediaMatch[1]);
+    const query = new URLSearchParams({ id: `eq.${mediaId}`, select: "id,object_path,moderation_status", limit: "1" });
+    const media = await supabaseRequest(config, `connect_media?${query}`);
+    if (!media || !media.length) throw new HttpError(404, "Profile media not found.");
+    sendJson(response, 200, {
+      signed_url: await signedConnectMediaUrl(config, media[0].object_path),
+      moderation_status: media[0].moderation_status
+    });
+    return true;
+  }
+  if (mediaMatch && request.method === "PATCH") {
+    const mediaId = validConnectUuid(mediaMatch[1]);
+    const body = await readJsonBody(request, 4096);
+    if (!["approved", "rejected"].includes(body.moderation_status)) {
+      throw new HttpError(400, "Choose whether to approve or reject the media.");
+    }
+    const query = new URLSearchParams({ id: `eq.${mediaId}`, select: "id" });
+    const updated = await supabaseRequest(config, `connect_media?${query}`, {
+      method: "PATCH",
+      body: {
+        moderation_status: body.moderation_status,
+        reviewed_at: new Date().toISOString()
+      },
+      prefer: "return=representation"
+    });
+    if (!updated || !updated.length) throw new HttpError(404, "Profile media not found.");
+    sendJson(response, 200, { updated: true });
+    return true;
+  }
+  return false;
+}
+
 function getPaymentConfig() {
   const adminConfig = getAdminConfig();
   const paystackSecretKey = (process.env.PAYSTACK_SECRET_KEY || "").trim();
@@ -790,6 +1073,11 @@ async function handleAdminApi(request, response, requestUrl) {
   }
   const config = getAdminConfig();
   if (!config.configured) throw new HttpError(503, "Admin service is not configured in Railway.");
+
+  if (pathname.startsWith("/api/admin/connect/")) {
+    const handled = await handleConnectAdminApi(pathname, request, response, config);
+    if (handled) return;
+  }
 
   if (pathname === "/api/admin/tickets/redeem" && request.method === "POST") {
     const body = await readJsonBody(request, 4096);

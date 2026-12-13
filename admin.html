@@ -10,6 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=20261211">
   <link rel="stylesheet" href="admin.css?v=20261206">
+  <link rel="stylesheet" href="admin-connect.css?v=20261213">
 </head>
 <body class="inner-page admin-page">
   <header class="nav-wrap">
@@ -32,7 +33,7 @@
     <section class="admin-setup" id="admin-setup" hidden>
       <h2>Admin setup required</h2>
       <p>Set <code>VITE_SUPABASE_URL</code>, <code>VITE_SUPABASE_ANON_KEY</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>, <code>SUPER_USER_NAME</code> and <code>SUPER_USER_PASS_KEY</code> in your Railway service's Variables tab, then redeploy.</p>
-      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run <code>supabase/migrations/20261203000000_site_content_admin.sql</code> first, then <code>supabase/migrations/20261204000000_event_calendar_redesign.sql</code>, <code>supabase/migrations/20261205000000_event_photo_gallery.sql</code>, <code>supabase/migrations/20261206000000_event_ticketing.sql</code>, <code>supabase/migrations/20261207000000_editable_event_info_cards.sql</code>, <code>supabase/migrations/20261208000000_refresh_event_info_cards_schema.sql</code> and <code>supabase/migrations/20261209000000_package_booking_links.sql</code>.</p>
+      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run the site migrations in filename order, including <code>supabase/migrations/20261210000000_ladies_connect.sql</code> to enable Ladies Connect.</p>
     </section>
 
     <form class="admin-login" id="login-form" hidden>
@@ -47,6 +48,7 @@
         <button class="is-active" type="button" role="tab" aria-selected="true" data-admin-tab="events">Events & packages</button>
         <button type="button" role="tab" aria-selected="false" data-admin-tab="gallery">Gallery</button>
         <button type="button" role="tab" aria-selected="false" data-admin-tab="tickets">Tickets & check-in</button>
+        <button type="button" role="tab" aria-selected="false" data-admin-tab="ladies">Ladies Connect</button>
       </div>
 
       <section class="admin-panel is-active" data-admin-panel="events">
@@ -165,9 +167,42 @@
           </div>
         </div>
       </section>
+
+      <section class="admin-panel" data-admin-panel="ladies" hidden>
+        <div class="ladies-admin-heading">
+          <div>
+            <p class="kicker">ADULT MEMBER SAFETY & MODERATION</p>
+            <h2>Ladies <em>Connect</em></h2>
+            <p>Review member age and consent, approve profiles and media, manage the interest choices ladies can select, and resolve reports. Do not upload or retain identity-document images in this website.</p>
+          </div>
+          <button class="button button-outline" id="connect-admin-refresh" type="button">Refresh moderation queue</button>
+        </div>
+        <div class="ladies-admin-grid">
+          <section class="admin-list-panel ladies-admin-members">
+            <div class="admin-list-heading"><h2>Member applications & profiles</h2></div>
+            <p class="admin-empty">Only approved and age-verified adult lady profiles can appear in discovery.</p>
+            <div id="connect-admin-members" class="connect-admin-list"></div>
+          </section>
+          <section class="admin-list-panel ladies-admin-interests">
+            <div class="admin-list-heading"><h2>Admin-managed interests</h2></div>
+            <p class="admin-empty">These are the interest options shown in the ladies' profile editor and discovery filters.</p>
+            <form id="connect-admin-interest-form" class="connect-admin-interest-form">
+              <label>New interest<input name="name" maxlength="60" minlength="2" required></label>
+              <button class="button button-gold" type="submit">Add interest</button>
+            </form>
+            <div id="connect-admin-interests" class="connect-admin-list"></div>
+          </section>
+          <section class="admin-list-panel ladies-admin-reports">
+            <div class="admin-list-heading"><h2>Open reports</h2></div>
+            <p class="admin-empty">Reports are private to admins. Follow up using your established safeguarding process.</p>
+            <div id="connect-admin-reports" class="connect-admin-list"></div>
+          </section>
+        </div>
+      </section>
     </section>
   </main>
   <script src="admin.js?v=20261206"></script>
   <script src="admin-tickets.js?v=20261211"></script>
+  <script src="admin-connect.js?v=20261213"></script>
 </body>
 </html>

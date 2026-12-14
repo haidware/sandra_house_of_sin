@@ -834,7 +834,7 @@ async function loadPublicLadyProfiles(config) {
   );
   if (!members || !members.length) return { profiles: [], kinks: [] };
   const ids = `in.(${members.map((member) => member.user_id).join(",")})`;
-  const [profiles, profileKinks, media, kinkOptions] = await Promise.all([
+  const [profiles, profileKinks, kinkOptions] = await Promise.all([
     supabaseRequest(
       config,
       `connect_profiles?user_id=${encodeURIComponent(ids)}&moderation_status=eq.approved&is_visible=eq.true&consent_confirmed=eq.true&select=user_id,display_name,location,biography,is_featured,updated_at&order=is_featured.desc,updated_at.desc&limit=100`
@@ -842,10 +842,6 @@ async function loadPublicLadyProfiles(config) {
     supabaseRequest(
       config,
       `connect_profile_interests?user_id=${encodeURIComponent(ids)}&select=user_id,connect_interests!inner(name,is_active)&connect_interests.is_active=eq.true`
-    ),
-    supabaseRequest(
-      config,
-      `connect_media?user_id=${encodeURIComponent(ids)}&moderation_status=eq.approved&select=id,user_id,media_type,object_path&order=created_at.asc`
     ),
     supabaseRequest(
       config,
@@ -859,16 +855,7 @@ async function loadPublicLadyProfiles(config) {
     kinks.push(row.connect_interests.name);
     kinksByUser.set(row.user_id, kinks);
   }
-  const mediaByUser = new Map();
-  for (const item of media || []) {
-    const items = mediaByUser.get(item.user_id) || [];
-    items.push(item);
-    mediaByUser.set(item.user_id, items);
-  }
-  const publicProfiles = await Promise.all((profiles || []).map(async (profile) => {
-    const items = mediaByUser.get(profile.user_id) || [];
-    const thumbnail = items.find((item) => item.media_type === "photo")
-      || items.find((item) => item.media_type === "intro_video");
+  const publicProfiles = (profiles || []).map((profile) => {
     return {
       id: profile.user_id,
       alias: profile.display_name,
@@ -876,11 +863,9 @@ async function loadPublicLadyProfiles(config) {
       adventure_story: profile.biography,
       kinks: kinksByUser.get(profile.user_id) || [],
       is_featured: profile.is_featured,
-      can_message: true,
-      thumbnail_media_type: thumbnail ? thumbnail.media_type : "",
-      thumbnail_url: thumbnail ? await signedConnectMediaUrl(config, thumbnail.object_path) : ""
+      can_message: true
     };
-  }));
+  });
   return { profiles: publicProfiles, kinks: kinkOptions || [] };
 }
 

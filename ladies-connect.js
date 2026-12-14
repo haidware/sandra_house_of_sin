@@ -187,23 +187,8 @@
 
   function createProfileCard(profile) {
     const card = element("article", "connect-profile-card");
-    const media = element("div", "connect-profile-media");
-    if (profile.thumbnail_url) {
-      if (profile.thumbnail_media_type === "intro_video") {
-        media.append(createVideoPlayer(profile.thumbnail_url, `Profile video for ${profile.alias}`, { preload: "none" }));
-      } else {
-        const image = document.createElement("img");
-        image.src = profile.thumbnail_url;
-        image.alt = `Profile photo for ${profile.alias}`;
-        image.loading = "lazy";
-        media.append(image);
-      }
-    } else {
-      media.append(element("span", "connect-profile-placeholder", "Profile photo coming soon"));
-    }
-    if (profile.is_featured) media.append(element("span", "connect-featured", "Featured"));
-
     const copy = element("div", "connect-profile-copy");
+    if (profile.is_featured) copy.append(element("span", "connect-featured", "Featured"));
     copy.append(element("h3", "", profile.alias));
     if (profile.location) copy.append(element("p", "connect-profile-location", profile.location));
     if (profile.adventure_story) {
@@ -231,7 +216,7 @@
     message.addEventListener("click", () => openMessageDialog(profile));
     actions.append(message);
     copy.append(actions);
-    card.append(media, copy);
+    card.append(copy);
     return card;
   }
 

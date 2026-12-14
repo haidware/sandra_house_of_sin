@@ -91,11 +91,7 @@
 .connect-profile-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,280px),1fr)); gap: 18px; }
 .connect-profile-card { position: relative; min-width: 0; overflow: hidden; border: 1px solid rgba(211,181,111,.24); background: #151619; transition: transform .18s ease,border-color .2s; }
 .connect-profile-card:hover { transform: translateY(-3px); border-color: rgba(211,181,111,.72); }
-.connect-profile-media { position: relative; height: 360px; display: grid; place-items: center; overflow: hidden; background: #090a0b; }
-.connect-profile-media img, .connect-profile-media video { width: 100%; height: 100%; object-fit: cover; background: #050505; }
-.connect-profile-media .connect-video-error { position: absolute; inset: auto 0 0; }
-.connect-profile-placeholder { color: rgba(255,255,255,.46); font-size: 12px; }
-.connect-featured { position: absolute; top: 14px; left: 14px; padding: 7px 10px; color: #1c170b; background: #d3b56f; font-size: 9px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.connect-featured { width: fit-content; padding: 7px 10px; color: #1c170b; background: #d3b56f; font-size: 9px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .connect-profile-copy { display: grid; gap: 12px; padding: 20px; }
 .connect-profile-copy h3 { margin: 0; color: #f4f1e8; font-size: 30px; }
 .connect-profile-location { margin: -7px 0 0; color: rgba(255,255,255,.62); font-size: 11px; }
@@ -226,7 +222,6 @@
   .connect-profile-cover-name h1 { font-size: clamp(32px,9vw,48px); }
   .connect-profile-cover-identity > .button { grid-column: 1 / -1; width: 100%; }
   .connect-profile-carousel-track { aspect-ratio: 1 / 1; }
-  .connect-profile-media { height: 400px; }
   .connect-dashboard-heading, .connect-chat-heading { flex-wrap: wrap; }
   .connect-chat-form { grid-template-columns: 1fr; }
   .connect-chat-form .button { justify-self: end; }
@@ -234,7 +229,6 @@
 }
 @media (max-width: 440px) {
   .connect-container { width: min(100% - 28px,1120px); }
-  .connect-profile-media { height: 340px; }
   .connect-card-actions { flex-direction: column; }
   .connect-card-actions .button { justify-content: center; }
   .connect-comment-form { grid-template-columns: 1fr; }

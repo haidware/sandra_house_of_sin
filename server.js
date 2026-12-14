@@ -504,7 +504,7 @@ async function signedConnectMediaUrl(config, objectPath) {
           ...supabaseHeaders(config),
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ expiresIn: 300 })
+        body: JSON.stringify({ expiresIn: 3600 })
       }
     );
   } catch {

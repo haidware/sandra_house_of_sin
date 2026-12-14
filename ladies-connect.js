@@ -17,6 +17,7 @@
   const profileDetailKinks = document.querySelector("#connect-profile-detail-kinks");
   const profileDetailStory = document.querySelector("#connect-profile-detail-story");
   const profileGallery = document.querySelector("#connect-profile-gallery");
+  const profileDetailKinksSummary = document.querySelector("#connect-profile-detail-kinks-summary");
   const profileTabs = document.querySelector("#connect-profile-tabs");
   const profileMediaDialog = document.querySelector("#connect-profile-media-dialog");
   const profileMediaClose = document.querySelector("#connect-profile-media-close");
@@ -266,6 +267,15 @@
     return card;
   }
 
+  function renderProfileKinks(container, kinks) {
+    container.replaceChildren();
+    if (kinks.length) {
+      for (const kink of kinks) container.append(element("span", "", kink));
+    } else {
+      container.append(element("p", "connect-empty", "No kinks have been listed."));
+    }
+  }
+
   function renderProfiles() {
     const locationTerm = String(new FormData(filters).get("location") || "").trim().toLocaleLowerCase();
     const kinkId = String(new FormData(filters).get("kink") || "");
@@ -281,6 +291,7 @@
         : "There are no public profiles yet. Please check back soon."));
       return;
     }
+
     for (const profile of matches) profileGrid.append(createProfileCard(profile));
   }
 
@@ -544,6 +555,7 @@
           image.alt = `Profile photo ${index + 1} for ${profile.alias}`;
           image.loading = "lazy";
           tile.append(image);
+          tile.append(element("span", "connect-profile-gallery-play", "Expand"));
         }
         tile.addEventListener("click", () => openProfileMediaViewer(index));
         profileGallery.append(tile);
@@ -552,13 +564,22 @@
     renderProfileCarousel(media, profile);
   }
 
-  function openProfileMediaViewer(index) {
-    if (!state.profileMedia.length) return;
-    profileMediaDialog.showModal();
-    requestAnimationFrame(() => {
-      profileCarousel.scrollLeft = index * profileCarousel.clientWidth;
-      updateProfileCarousel();
-    });
+  async function openProfileMediaViewer(index) {
+    const profile = state.activeProfile;
+    if (!state.profileMedia.length || !profile) return;
+    try {
+      const result = await request(`/api/connect/profiles/${encodeURIComponent(profile.id)}/media`);
+      if (!state.activeProfile || state.activeProfile.id !== profile.id) return;
+      renderProfileGallery(result.media || [], profile);
+      if (!state.profileMedia.length) return;
+      profileMediaDialog.showModal();
+      requestAnimationFrame(() => {
+        profileCarousel.scrollLeft = Math.min(index, state.profileMedia.length - 1) * profileCarousel.clientWidth;
+        updateProfileCarousel();
+      });
+    } catch (error) {
+      showNotice(profileDetailNotice, `Could not open the profile gallery: ${error.message}`, "error");
+    }
   }
 
   async function openProfileDetail(profile, { updateHistory = true } = {}) {
@@ -572,12 +593,8 @@
     profileDetailLocation.textContent = profile.location || "Location not provided";
     profileDetailStory.textContent = profile.adventure_story || "No adventure story provided.";
     profileStoryPreview.textContent = profile.adventure_story || "";
-    profileDetailKinks.replaceChildren();
-    if (profile.kinks.length) {
-      for (const kink of profile.kinks) profileDetailKinks.append(element("span", "", kink));
-    } else {
-      profileDetailKinks.append(element("p", "connect-empty", "No kinks have been listed."));
-    }
+    renderProfileKinks(profileDetailKinks, profile.kinks);
+    renderProfileKinks(profileDetailKinksSummary, profile.kinks);
     profileGallery.replaceChildren(element("p", "connect-empty", "Loading profile media…"));
     profileCoverMedia.replaceChildren(element("p", "connect-profile-cover-empty", "Loading profile media…"));
     profileAvatar.replaceChildren(element("span", "connect-profile-avatar-initial", profile.alias.slice(0, 1).toUpperCase()));
@@ -628,6 +645,7 @@
       profileStoryPreview.textContent = "";
       profileDetailStory.textContent = "";
       profileDetailKinks.replaceChildren();
+      profileDetailKinksSummary.replaceChildren();
       profileCoverMedia.replaceChildren(element("p", "connect-profile-cover-empty", "This profile is not available."));
       profileAvatar.replaceChildren();
       profileGallery.replaceChildren();

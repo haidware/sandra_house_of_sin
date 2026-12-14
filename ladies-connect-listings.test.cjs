@@ -121,7 +121,7 @@ test("Ladies Connect publishes city and region and does not message profile What
 });
 
 test("public profile media URLs include the Supabase storage API path", async () => {
-  await withServer(async (url) => {
+  await withServer(async (url, options = {}) => {
     if (url.pathname.endsWith("/connect_members")) {
       return Response.json([{ user_id: listingId }]);
     }
@@ -136,6 +136,7 @@ test("public profile media URLs include the Supabase storage API path", async ()
       ]);
     }
     if (url.pathname.includes("/storage/v1/object/sign/")) {
+      assert.equal(JSON.parse(options.body).expiresIn, 3600);
       const objectPath = url.pathname.split("/storage/v1/object/sign/ladies-connect-media/")[1];
       return Response.json({ signedURL: `/object/sign/ladies-connect-media/${objectPath}?token=temporary` });
     }

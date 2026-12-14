@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css?v=20261213">
-    <link rel="stylesheet" href="ladies-connect.css?v=20261214-profile-share">
+    <link rel="stylesheet" href="ladies-connect.css?v=20261214-profile-interactions">
   </head>
   <body class="connect-page">
     <header class="nav-wrap">
@@ -226,7 +226,10 @@
               <span id="connect-profile-detail-location"></span>
             </div>
             <p class="connect-profile-story-preview" id="connect-profile-story-preview"></p>
-            <p class="connect-private-note">To message this sister, continue through the ₦5,000 Paystack checkout. After payment is verified, WhatsApp opens a message to the admin, who connects you manually.</p>
+            <section class="connect-profile-kinks-summary" aria-label="Profile kinks">
+              <p class="connect-profile-label">Kinks</p>
+              <div class="connect-tags" id="connect-profile-detail-kinks-summary"></div>
+            </section>
             <nav class="connect-profile-tabs" id="connect-profile-tabs" role="tablist" aria-label="Profile sections">
               <button class="is-active" id="connect-profile-tab-spotlight" type="button" role="tab" tabindex="0" aria-selected="true" aria-controls="connect-profile-panel-spotlight" data-profile-tab="spotlight">Spotlight</button>
               <button id="connect-profile-tab-story" type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="connect-profile-panel-story" data-profile-tab="story">Story</button>
@@ -291,6 +294,6 @@
     </footer>
 
     <script src="script.js?v=20261213"></script>
-    <script src="ladies-connect.js?v=20261214-profile-share"></script>
+    <script src="ladies-connect.js?v=20261214-profile-interactions"></script>
   </body>
 </html>

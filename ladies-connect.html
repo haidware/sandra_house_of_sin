@@ -4,13 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#080707">
-    <meta name="description" content="Meet the ladies of Sandra's House of Sin. Adults 18+ only. Contact the admin to enquire about a profile.">
-    <title>Meet the Ladies | Sandra's House of Sin</title>
+    <meta name="description" content="Discover anonymous adult profiles and join the Sandra's House of Sin community. Adults 18+ only.">
+    <title>Ladies Connect Community | Sandra's House of Sin</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css?v=20261213">
-    <link rel="stylesheet" href="ladies-connect.css?v=20261213">
+    <link rel="stylesheet" href="ladies-connect.css?v=20261214">
   </head>
   <body class="connect-page">
     <header class="nav-wrap">
@@ -53,22 +53,151 @@
           <div class="connect-hero-shade"></div>
           <div class="connect-container connect-hero-content">
             <p class="connect-kicker">SANDRA'S HOUSE OF SIN · 18+ ONLY</p>
-            <h1>Meet the<br><em>ladies.</em></h1>
-            <p>Discover an alias, explore her kinks and read her adventure story. Sandra's admin will help coordinate any introduction.</p>
+              <h1>Meet the<br><em>ladies.</em></h1>
+              <p>Discover anonymous profiles, join conversations, and take part in an adults-only community created by its members.</p>
             <div class="connect-hero-actions">
               <a class="button button-gold" href="#discover">Discover</a>
-              <a class="button button-outline" id="connect-hero-whatsapp" href="#join" hidden>Ask the admin</a>
+                <a class="button button-outline" href="#community">Join the conversation</a>
             </div>
             <span class="connect-privacy-note">Only aliases, kinks and adventure stories are public. Real names, exact ages and locations are never shown. Media is reviewed to avoid identifying details.</span>
           </div>
         </section>
 
+        <section class="connect-account-section" id="join">
+            <div class="connect-container">
+              <div class="connect-section-heading">
+                <p class="connect-kicker">18+ MEMBER COMMUNITY</p>
+                <h2>Join the <em>conversation.</em></h2>
+                <p>Browse profiles and approved topics without an account. Register and confirm your email to comment or chat. Lady accounts can create profiles and start community topics after adult approval.</p>
+              </div>
+              <p class="connect-notice" id="connect-account-notice" role="status" aria-live="polite"></p>
+              <div class="connect-auth-grid" id="connect-auth-forms">
+                <form class="connect-auth-card" id="connect-signup-form">
+                  <h3>Create an account</h3>
+                  <label>Account type
+                    <select name="member_type" required>
+                      <option value="guest">Community member</option>
+                      <option value="lady">Lady profile</option>
+                    </select>
+                  </label>
+                  <label>Public alias (never your real name)
+                    <input name="alias" maxlength="80" minlength="2" autocomplete="nickname" required>
+                  </label>
+                  <label>Email
+                    <input name="email" type="email" maxlength="254" autocomplete="email" required>
+                  </label>
+                  <label>Password (12 characters minimum)
+                    <input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                  </label>
+                  <label>Date of birth (kept private)
+                    <input name="date_of_birth" type="date" required>
+                  </label>
+                  <label class="connect-auth-check">
+                    <input name="adult_confirmed" type="checkbox" required>
+                    <span>I confirm that I am at least 18 years old and agree to the community rules.</span>
+                  </label>
+                  <button class="button button-gold" type="submit">Register</button>
+                </form>
+                <form class="connect-auth-card" id="connect-login-form">
+                  <h3>Sign in</h3>
+                  <label>Email
+                    <input name="email" type="email" autocomplete="email" required>
+                  </label>
+                  <label>Password
+                    <input name="password" type="password" autocomplete="current-password" required>
+                  </label>
+                  <button class="button button-outline" type="submit">Sign in</button>
+                </form>
+              </div>
+              <section id="connect-member-dashboard" class="connect-member-dashboard" hidden>
+                <div class="connect-dashboard-heading">
+                  <div>
+                    <p class="connect-kicker">SIGNED IN</p>
+                    <h3 id="connect-member-alias"></h3>
+                    <p id="connect-member-status"></p>
+                  </div>
+                  <button class="button button-outline" id="connect-logout" type="button">Sign out</button>
+                </div>
+                <div id="connect-lady-tools" hidden>
+                  <form class="connect-auth-card connect-profile-editor" id="connect-profile-form">
+                    <h3>Your anonymous profile</h3>
+                    <p>Use an alias only. Do not include real names, exact locations, contact details or identifying clues in your adventure story.</p>
+                    <label>Public alias
+                      <input name="alias" maxlength="80" minlength="2" required>
+                    </label>
+                    <label>Adventure story · what should someone expect?
+                      <textarea name="adventure_story" maxlength="1000" rows="5"></textarea>
+                    </label>
+                    <fieldset class="connect-kink-fieldset">
+                      <legend>Choose your kinks</legend>
+                      <div class="connect-kink-options" id="connect-profile-kinks"></div>
+                    </fieldset>
+                    <label class="connect-auth-check">
+                      <input name="consent_confirmed" type="checkbox" required>
+                      <span>I am an adult, consent to this profile and confirm I used only an alias and non-identifying public details.</span>
+                    </label>
+                    <label class="connect-auth-check">
+                      <input name="is_visible" type="checkbox">
+                      <span>Request that my profile be visible after moderator approval.</span>
+                    </label>
+                    <button class="button button-gold" type="submit">Save profile for review</button>
+                    <p class="connect-private-note">Your age and email remain private. A moderator must approve your profile and media before they appear publicly.</p>
+                  </form>
+                  <section class="connect-member-media">
+                    <h3>Profile media</h3>
+                    <p>Photos are re-encoded to remove image metadata. Do not upload a recognizable face, voice, tattoos, distinctive marks or identifiable backgrounds. New media is private until moderator approval.</p>
+                    <label>Non-identifying photos (WebP, up to 10 MB each)
+                      <input id="connect-photo-upload" type="file" accept="image/webp" multiple>
+                    </label>
+                    <label>Non-identifying video (MP4/WebM, remove audio and metadata first)
+                      <input id="connect-video-upload" type="file" accept="video/mp4,video/webm">
+                    </label>
+                    <label class="connect-auth-check">
+                      <input id="connect-media-confirmed" type="checkbox">
+                      <span>I checked that this media cannot identify me.</span>
+                    </label>
+                    <button class="button button-outline" id="connect-upload-media" type="button">Upload selected media</button>
+                    <div class="connect-member-media-grid" id="connect-member-media-grid"></div>
+                  </section>
+                  <form class="connect-auth-card connect-post-form" id="connect-post-form">
+                    <h3>Start a community topic</h3>
+                    <label>Topic
+                      <input name="topic" maxlength="120" minlength="3" placeholder="How naughty is naughty to you?" required>
+                    </label>
+                    <label>Tell the community more
+                      <textarea name="body" maxlength="5000" rows="5" required></textarea>
+                    </label>
+                    <button class="button button-gold" type="submit">Submit topic for review</button>
+                    <p class="connect-private-note">Topics are reviewed before appearing in the community.</p>
+                  </form>
+                </div>
+                <section class="connect-chat-section">
+                  <h3>Your private chats</h3>
+                  <div id="connect-chat-threads" class="connect-chat-threads"></div>
+                  <div id="connect-chat-panel" hidden>
+                    <div class="connect-chat-heading">
+                      <h4 id="connect-chat-alias"></h4>
+                      <button class="button button-outline" id="connect-chat-block" type="button">Block</button>
+                      <button class="button button-outline" id="connect-chat-report" type="button">Report</button>
+                    </div>
+                    <div id="connect-chat-messages" class="connect-chat-messages" aria-live="polite"></div>
+                    <form id="connect-chat-form" class="connect-chat-form">
+                      <label class="sr-only" for="connect-chat-input">Message</label>
+                      <textarea id="connect-chat-input" name="body" maxlength="3000" rows="2" required placeholder="Write a respectful message"></textarea>
+                      <button class="button button-gold" type="submit">Send</button>
+                    </form>
+                  </div>
+                </section>
+              </section>
+            </div>
+        </section>
+
         <section class="connect-account-section" id="discover">
           <div class="connect-container">
             <div class="connect-section-heading">
-              <p class="connect-kicker">ADMIN-MANAGED PROFILES</p>
+              <p class="connect-kicker">MEMBER-CREATED PROFILES</p>
               <h2>Discover the <em>ladies.</em></h2>
-              <p>Profiles show only an alias, selected kinks and an adventure story about what to expect. Photos and videos appear only after the admin confirms they do not reveal identity.</p>
+              <p>Profiles show only an alias, selected kinks and an adventure story about what to expect. Members must register and confirm their email before starting a private chat.</p>
             </div>
             <p class="connect-notice" id="connect-feed-notice" role="status" aria-live="polite"></p>
             <form class="connect-filters" id="connect-filters">
@@ -82,15 +211,16 @@
           </div>
         </section>
 
-        <section class="connect-join-section" id="join">
-          <div class="connect-container connect-join-panel">
-            <div>
-              <p class="connect-kicker">A PERSONAL INTRODUCTION</p>
-              <h2>Interested in a <em>profile?</em></h2>
-              <p>Message Sandra's admin on WhatsApp with the profile alias. The admin will discuss availability and help coordinate next steps. Ladies who would like to be considered for an anonymous profile can also contact the admin directly.</p>
+        <section class="connect-account-section" id="community">
+          <div class="connect-container">
+            <div class="connect-section-heading">
+              <p class="connect-kicker">MEMBER STORIES & DISCUSSION</p>
+              <h2>The <em>community.</em></h2>
+              <p>Explore topics from the ladies. Register and sign in to join the conversation in comments or private chat.</p>
             </div>
-            <a class="button button-gold" id="connect-admin-whatsapp" href="#" hidden>Message the admin on WhatsApp</a>
-            <p class="connect-contact-unavailable" id="connect-contact-unavailable" hidden>WhatsApp enquiries are not configured yet. Please contact Sandra through the website.</p>
+            <p class="connect-notice" id="connect-community-notice" role="status" aria-live="polite"></p>
+            <div class="connect-community-feed" id="connect-community-feed"></div>
+            <button class="button button-outline connect-refresh-button" id="connect-refresh-community" type="button">Refresh community</button>
           </div>
         </section>
       </div>
@@ -117,6 +247,6 @@
     </footer>
 
     <script src="script.js"></script>
-    <script src="ladies-connect.js?v=20261213"></script>
+    <script src="ladies-connect.js?v=20261214"></script>
   </body>
 </html>

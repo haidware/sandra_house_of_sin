@@ -56,7 +56,12 @@ test("Ladies Connect admin endpoints require a session and enforce profile appro
       headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" },
       body: JSON.stringify(body)
     });
-    const settings = { moderation_status: "approved", is_visible: true, is_featured: false };
+    const settings = {
+      moderation_status: "approved",
+      is_visible: true,
+      is_featured: false,
+      consent_confirmed: true
+    };
 
     memberDateOfBirth = "2010-01-01";
     const underage = await updateProfile(settings);
@@ -71,7 +76,8 @@ test("Ladies Connect admin endpoints require a session and enforce profile appro
     const rejectedAndFeatured = await updateProfile({
       moderation_status: "rejected",
       is_visible: false,
-      is_featured: true
+      is_featured: true,
+      consent_confirmed: true
     });
     assert.equal(rejectedAndFeatured.status, 409);
     assert.deepEqual(profileUpdate, settings);

@@ -1,0 +1,185 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const { createServer } = require("./server");
+
+const userId = "649b3446-d1e2-4467-90de-05553c0a184f";
+
+test("Ladies Connect signup enforces age confirmation and keeps auth tokens in HttpOnly cookies", async () => {
+  const realFetch = global.fetch;
+  const envNames = [
+    "VITE_SUPABASE_URL",
+    "VITE_SUPABASE_ANON_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "SUPER_USER_NAME",
+    "SUPER_USER_PASS_KEY"
+  ];
+  const savedEnv = Object.fromEntries(envNames.map((name) => [name, process.env[name]]));
+  Object.assign(process.env, {
+    VITE_SUPABASE_URL: "https://supabase.test",
+    VITE_SUPABASE_ANON_KEY: "anon-key-for-connect-test",
+    SUPABASE_SERVICE_ROLE_KEY: "service-role-key-for-connect-test",
+    SUPER_USER_NAME: "admin",
+    SUPER_USER_PASS_KEY: "a-long-test-password-123"
+  });
+  let signupPayload;
+  let authRequests = 0;
+  let savedProfile;
+  global.fetch = async (input, options = {}) => {
+    const url = new URL(input);
+    if (url.hostname === "127.0.0.1") return realFetch(input, options);
+    if (url.hostname !== "supabase.test") throw new Error(`Unexpected request: ${url.href}`);
+    if (url.pathname === "/auth/v1/signup") {
+      authRequests += 1;
+      assert.equal(options.headers.apikey, "anon-key-for-connect-test");
+      signupPayload = JSON.parse(options.body);
+      return Response.json({
+        access_token: "member-access-token",
+        refresh_token: "member-refresh-token",
+        expires_in: 3600,
+        user: { id: userId, email: signupPayload.email }
+      });
+    }
+    if (url.pathname === "/auth/v1/user") {
+      assert.equal(options.headers.Authorization, "Bearer member-access-token");
+      return Response.json({ id: userId, email: "private@example.test", confirmed_at: "2026-01-01T00:00:00Z" });
+    }
+    if (url.pathname.endsWith("/connect_members")) {
+      return Response.json([{
+        user_id: userId,
+        member_type: "lady",
+        status: "pending",
+        age_verified: true,
+        created_at: "2026-01-01T00:00:00Z"
+      }]);
+    }
+    if (url.pathname.endsWith("/connect_profiles")) {
+      if (options.method === "PATCH") {
+        savedProfile = JSON.parse(options.body);
+        return Response.json([{ user_id: userId }]);
+      }
+      return Response.json([{
+        display_name: "Hidden Orchid",
+        biography: null,
+        moderation_status: "pending",
+        is_visible: false,
+        is_featured: false,
+        consent_confirmed: false,
+        updated_at: "2026-01-01T00:00:00Z"
+      }]);
+    }
+    if (url.pathname.endsWith("/connect_profile_interests")) return Response.json([]);
+    throw new Error(`Unexpected Supabase request: ${url.pathname}`);
+  };
+  const server = createServer();
+  try {
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const signupBody = {
+      email: "  private@example.test ",
+      password: "a-long-test-password",
+      alias: "Hidden Orchid",
+      member_type: "lady",
+      date_of_birth: "1990-01-01",
+      adult_confirmed: true
+    };
+
+    const unconfirmed = await fetch(`${origin}/api/connect/auth/signup`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify(signupBody)
+    });
+    assert.equal(unconfirmed.status, 403);
+    assert.equal(authRequests, 0);
+
+    const ageConfirmation = await fetch(`${origin}/api/connect/age-gate/confirm`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true })
+    });
+    assert.equal(ageConfirmation.status, 200);
+    const ageCookie = ageConfirmation.headers.get("set-cookie").split(";")[0];
+
+    const underage = await fetch(`${origin}/api/connect/auth/signup`, {
+      method: "POST",
+      headers: { Origin: origin, Cookie: ageCookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...signupBody, date_of_birth: "2015-01-01" })
+    });
+    assert.equal(underage.status, 400);
+    assert.equal(authRequests, 0);
+
+    const signup = await fetch(`${origin}/api/connect/auth/signup`, {
+      method: "POST",
+      headers: { Origin: origin, Cookie: ageCookie, "Content-Type": "application/json" },
+      body: JSON.stringify(signupBody)
+    });
+    assert.equal(signup.status, 201);
+    assert.deepEqual(await signup.json(), {
+      authenticated: true,
+      needs_email_confirmation: false
+    });
+    assert.equal(signupPayload.email, "private@example.test");
+    assert.deepEqual(signupPayload.data, {
+      connect_member_type: "lady",
+      connect_date_of_birth: "1990-01-01",
+      connect_display_name: "Hidden Orchid",
+      connect_adult_confirmed: true
+    });
+    const sessionCookies = signup.headers.get("set-cookie");
+    assert.match(sessionCookies, /connect_access=.*HttpOnly/);
+    assert.match(sessionCookies, /connect_refresh=.*HttpOnly/);
+    assert.doesNotMatch(sessionCookies, /Secure/);
+
+    const sessionCookie = sessionCookies
+      .split(",")
+      .map((cookie) => cookie.split(";")[0])
+      .join("; ");
+    const session = await fetch(`${origin}/api/connect/auth/session`, {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(session.status, 200);
+    const sessionBody = await session.json();
+    assert.equal(sessionBody.authenticated, true);
+    assert.equal(sessionBody.email_confirmed, true);
+    assert.equal(sessionBody.member.member_type, "lady");
+    assert.equal(sessionBody.member.status, "pending");
+    assert.equal(sessionBody.member.profile.display_name, "Hidden Orchid");
+    assert.equal(JSON.stringify(sessionBody).includes("private@example.test"), false);
+    assert.equal(JSON.stringify(sessionBody).includes("1990-01-01"), false);
+
+    const profileUpdate = await fetch(`${origin}/api/connect/me/profile`, {
+      method: "PATCH",
+      headers: {
+        Origin: origin,
+        Cookie: `${ageCookie}; ${sessionCookie}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        alias: "New Orchid",
+        adventure_story: "A story written by its owner.",
+        consent_confirmed: true,
+        is_visible: true,
+        kink_ids: []
+      })
+    });
+    const updatedProfile = await profileUpdate.json();
+    assert.equal(profileUpdate.status, 200, JSON.stringify(updatedProfile));
+    assert.equal(updatedProfile.moderation_status, "pending");
+    assert.deepEqual(savedProfile, {
+      display_name: "New Orchid",
+      location: "",
+      biography: "A story written by its owner.",
+      moderation_status: "pending",
+      is_visible: true,
+      consent_confirmed: true,
+      is_featured: false
+    });
+  } finally {
+    global.fetch = realFetch;
+    for (const [name, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

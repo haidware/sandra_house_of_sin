@@ -46,37 +46,35 @@ test("Ladies Connect requires an age confirmation and only returns approved, pub
   let publicSelect = "";
   await withServer(async (url, options) => {
     supabaseCalls.push(url.pathname);
-    if (url.pathname.endsWith("/connect_listings")) {
+    if (url.pathname.endsWith("/connect_members")) {
+      return Response.json([{ user_id: listingId }]);
+    }
+    if (url.pathname.endsWith("/connect_profiles")) {
       publicSelect = url.searchParams.get("select");
       return Response.json([{
-        id: listingId,
+        user_id: listingId,
         display_name: "Nova",
-        age: 25,
-        location: "Lagos",
         biography: "A bold adventure story.",
         is_featured: false,
         updated_at: "2026-01-01T00:00:00Z"
       }]);
     }
-    if (url.pathname.endsWith("/connect_listing_media")) {
+    if (url.pathname.endsWith("/connect_media")) {
       return Response.json([{
         id: "media-id",
-        listing_id: listingId,
+        user_id: listingId,
         media_type: "photo",
-        object_path: `listings/${listingId}/photo.jpg`
+        object_path: `${listingId}/photo.webp`
       }]);
     }
-    if (url.pathname.endsWith("/connect_listing_interests")) {
-      return Response.json([{ listing_id: listingId, connect_interests: { name: "Roleplay" } }]);
+    if (url.pathname.endsWith("/connect_profile_interests")) {
+      return Response.json([{ user_id: listingId, connect_interests: { name: "Roleplay", is_active: true } }]);
     }
     if (url.pathname.endsWith("/connect_interests")) {
       return Response.json([{ id: interestId, name: "Roleplay", sort_order: 10 }]);
     }
-    if (url.pathname.endsWith("/connect_site_settings")) {
-      return Response.json([{ admin_whatsapp_number: "+2348012345678" }]);
-    }
     if (url.pathname.includes("/storage/v1/object/sign/")) {
-      return Response.json({ signedURL: `/storage/v1/object/sign/${listingId}/photo.jpg?token=temporary` });
+      return Response.json({ signedURL: `/storage/v1/object/sign/${listingId}/photo.webp?token=temporary` });
     }
     throw new Error(`Unexpected Supabase request: ${url.pathname}`);
   }, async (origin) => {
@@ -118,7 +116,7 @@ test("Ladies Connect requires an age confirmation and only returns approved, pub
     assert.equal(publicSelect.includes("age"), false);
     assert.equal(publicSelect.includes("location"), false);
     assert.deepEqual(result.kinks, [{ id: interestId, name: "Roleplay", sort_order: 10 }]);
-    assert.equal(result.admin_whatsapp_url, "https://wa.me/2348012345678");
+    assert.equal(Object.hasOwn(result, "admin_whatsapp_url"), false);
   });
 });
 

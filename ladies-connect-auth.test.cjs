@@ -12,6 +12,7 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
   const envNames = [
     "VITE_SUPABASE_URL",
     "VITE_SUPABASE_ANON_KEY",
+    "CONNECT_EMAIL_REDIRECT_URL",
     "SUPABASE_SERVICE_ROLE_KEY",
     "SUPER_USER_NAME",
     "SUPER_USER_PASS_KEY"
@@ -20,11 +21,13 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
   Object.assign(process.env, {
     VITE_SUPABASE_URL: "https://supabase.test",
     VITE_SUPABASE_ANON_KEY: "anon-key-for-connect-test",
+    CONNECT_EMAIL_REDIRECT_URL: "https://sandrahouseofsin-production.up.railway.app/ladies-connect.html?auth=login",
     SUPABASE_SERVICE_ROLE_KEY: "service-role-key-for-connect-test",
     SUPER_USER_NAME: "admin",
     SUPER_USER_PASS_KEY: "a-long-test-password-123"
   });
   let signupPayload;
+  let signupRedirectTo;
   let authRequests = 0;
   let inviteCodeUsed = false;
   let savedProfile;
@@ -36,6 +39,7 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
     if (url.pathname === "/auth/v1/signup") {
       authRequests += 1;
       assert.equal(options.headers.apikey, "anon-key-for-connect-test");
+      signupRedirectTo = url.searchParams.get("redirect_to");
       signupPayload = JSON.parse(options.body);
       inviteCodeUsed = true;
       return Response.json({
@@ -142,6 +146,10 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       needs_email_confirmation: false
     });
     assert.equal(signupPayload.email, "private@example.test");
+    assert.equal(
+      signupRedirectTo,
+      "https://sandrahouseofsin-production.up.railway.app/ladies-connect.html?auth=login"
+    );
     assert.deepEqual(signupPayload.data, {
       connect_member_type: "lady",
       connect_date_of_birth: "1990-01-01",

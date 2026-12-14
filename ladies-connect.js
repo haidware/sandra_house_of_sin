@@ -17,7 +17,10 @@
   const signupForm = document.querySelector("#connect-signup-form");
   const loginForm = document.querySelector("#connect-login-form");
   const authForms = document.querySelector("#connect-auth-forms");
-  const authMode = new URLSearchParams(window.location.search).get("auth");
+  const requestedAuthMode = new URLSearchParams(window.location.search).get("auth");
+  const authMode = ["signup", "login"].includes(requestedAuthMode)
+    ? requestedAuthMode
+    : window.location.hash === "#join" ? "signup" : null;
   const authTitle = document.querySelector("#connect-auth-title");
   const authDescription = document.querySelector("#connect-auth-description");
   const signupLink = document.querySelector("#connect-signup-link");
@@ -35,6 +38,12 @@
   };
 
   if (authMode === "signup" || authMode === "login") {
+    if (authMode === "signup" && requestedAuthMode !== "signup") {
+      const signupUrl = new URL(window.location.href);
+      signupUrl.searchParams.set("auth", "signup");
+      signupUrl.hash = "";
+      window.history.replaceState(null, "", signupUrl);
+    }
     document.body.classList.add("connect-auth-page");
     authForms.classList.add(`is-${authMode}`);
     const signingUp = authMode === "signup";
@@ -484,7 +493,11 @@
         }
       });
       if (result.needs_email_confirmation) {
-        showNotice(accountNotice, "Registration received. Check your email and confirm your address, then sign in.", "success");
+        showNotice(
+          accountNotice,
+          "Registration received. Check your inbox or spam folder for a confirmation email. Confirm your address, then log in here. Your lady signup code is single-use; do not submit this form again.",
+          "success"
+        );
       } else {
         signupForm.reset();
         await loadAccount();

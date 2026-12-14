@@ -582,9 +582,11 @@ function clearConnectSessionCookies(request, response) {
 async function connectAuthRequest(config, resource, options = {}) {
   const anonKey = (process.env.VITE_SUPABASE_ANON_KEY || "").trim();
   if (!anonKey) throw new HttpError(503, "Member sign-in is not configured. Please contact the site administrator.");
+  const endpoint = new URL(`/auth/v1/${resource}`, config.supabaseUrl);
+  if (options.redirectTo) endpoint.searchParams.set("redirect_to", options.redirectTo);
   let response;
   try {
-    response = await fetch(`${config.supabaseUrl}/auth/v1/${resource}`, {
+    response = await fetch(endpoint, {
       method: options.method || "POST",
       headers: {
         apikey: anonKey,
@@ -609,6 +611,21 @@ async function connectAuthRequest(config, resource, options = {}) {
     throw new HttpError(status, typeof message === "string" ? message.slice(0, 240) : "Member sign-in failed.");
   }
   return data;
+}
+
+function connectEmailRedirectUrl() {
+  const redirectTo = (process.env.CONNECT_EMAIL_REDIRECT_URL
+    || "https://sandrahouseofsin-production.up.railway.app/ladies-connect.html?auth=login").trim();
+  let url;
+  try {
+    url = new URL(redirectTo);
+  } catch {
+    throw new HttpError(503, "Member email confirmation is not configured.");
+  }
+  if (url.protocol !== "https:" || url.username || url.password) {
+    throw new HttpError(503, "Member email confirmation is not configured.");
+  }
+  return url.href;
 }
 
 async function connectSessionAccount(request, response, config) {
@@ -943,10 +960,14 @@ async function handlePublicConnectApi(request, response, requestUrl) {
       });
       const availableCodes = await supabaseRequest(config, `connect_signup_codes?${codeQuery}`);
       if (!availableCodes || !availableCodes.length) {
-        throw new HttpError(400, "This lady signup code is invalid or has already been used.");
+        throw new HttpError(
+          400,
+          "This one-time code is invalid or already used. If you already submitted signup, confirm the email we sent and log in; otherwise ask the admin for a fresh code."
+        );
       }
     }
     const created = await connectAuthRequest(config, "signup", {
+      redirectTo: connectEmailRedirectUrl(),
       body: {
         email,
         password,

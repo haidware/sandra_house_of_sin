@@ -13,6 +13,7 @@
   const dialogTitle = document.querySelector("#connect-dialog-title");
   const dialogMedia = document.querySelector("#connect-dialog-media");
   const dialogClose = document.querySelector("#connect-dialog-close");
+  const dialogWhatsapp = document.querySelector("#connect-dialog-whatsapp");
   const signupForm = document.querySelector("#connect-signup-form");
   const loginForm = document.querySelector("#connect-login-form");
   const authForms = document.querySelector("#connect-auth-forms");
@@ -20,16 +21,11 @@
   const profileForm = document.querySelector("#connect-profile-form");
   const profileKinks = document.querySelector("#connect-profile-kinks");
   const profileMediaGrid = document.querySelector("#connect-member-media-grid");
-  const chatPanel = document.querySelector("#connect-chat-panel");
-  const chatMessages = document.querySelector("#connect-chat-messages");
-  const chatForm = document.querySelector("#connect-chat-form");
   const state = {
     account: null,
     kinks: [],
     profiles: [],
-    posts: [],
-    chatUserId: "",
-    chatAlias: ""
+    posts: []
   };
 
   function element(tag, className, text) {
@@ -66,7 +62,7 @@
     return result;
   }
 
-  function requireMemberAction(message = "Register or sign in to join the conversation.") {
+  function requireMemberAction(message = "Register or sign in to comment.") {
     if (state.account && state.account.email_confirmed
       && state.account.member.status === "approved") return true;
     showNotice(accountNotice, message, "error");
@@ -105,40 +101,17 @@
     if (state.kinks.some((kink) => kink.id === previous)) select.value = previous;
   }
 
-  async function reportMember(userId) {
-    if (!requireMemberAction()) return;
-    const details = window.prompt("Briefly tell the moderators why you are reporting this member.");
-    if (details === null) return;
-    await request(`/api/connect/members/${encodeURIComponent(userId)}/report`, {
-      method: "POST",
-      body: { reason: "other", details: details.trim().slice(0, 1000) }
-    });
-    showNotice(accountNotice, "Report sent to the moderators.", "success");
-  }
-
-  async function blockMember(userId) {
-    if (!requireMemberAction()) return;
-    if (!window.confirm("Block this member? You will no longer be able to chat with each other.")) return;
-    await request(`/api/connect/members/${encodeURIComponent(userId)}/block`, { method: "POST" });
-    showNotice(accountNotice, "Member blocked.", "success");
-    if (state.chatUserId === userId) {
-      chatPanel.hidden = true;
-      state.chatUserId = "";
-    }
-    await loadThreads();
-  }
-
   function createProfileCard(profile) {
     const card = element("article", "connect-profile-card");
     const media = element("div", "connect-profile-media");
     if (profile.thumbnail_url) {
       const image = document.createElement("img");
       image.src = profile.thumbnail_url;
-      image.alt = `Approved non-identifying photo for ${profile.alias}`;
+      image.alt = `Profile photo for ${profile.alias}`;
       image.loading = "lazy";
       media.append(image);
     } else {
-      media.append(element("span", "connect-profile-placeholder", "Non-identifying media coming soon"));
+      media.append(element("span", "connect-profile-placeholder", "Profile photo coming soon"));
     }
     if (profile.is_featured) media.append(element("span", "connect-featured", "Featured"));
 
@@ -161,15 +134,13 @@
     gallery.addEventListener("click", () => openProfileGallery(profile)
       .catch((error) => showNotice(communityNotice, `Could not load this profile: ${error.message}`, "error")));
     actions.append(gallery);
-    const chat = element("button", "button button-gold", "Chat");
-    chat.type = "button";
-    chat.addEventListener("click", () => {
-      if (!requireMemberAction("Register and confirm your email before chatting with members.")) return;
-      openChat(profile.id, profile.alias).catch((error) => {
-        showNotice(accountNotice, `Could not open this chat: ${error.message}`, "error");
-      });
-    });
-    actions.append(chat);
+    if (profile.can_message) {
+      const message = element("a", "button button-gold", "Message");
+      message.href = `/api/connect/profiles/${encodeURIComponent(profile.id)}/message`;
+      message.target = "_blank";
+      message.rel = "noopener noreferrer";
+      actions.append(message);
+    }
     copy.append(actions);
     card.append(media, copy);
     return card;
@@ -184,14 +155,14 @@
     if (!matches.length) {
       profileGrid.append(element("p", "connect-empty", state.profiles.length
         ? "No profiles match that kink. Try another selection."
-        : "There are no approved public profiles yet. Please check back soon."));
+        : "There are no public profiles yet. Please check back soon."));
       return;
     }
     for (const profile of matches) profileGrid.append(createProfileCard(profile));
   }
 
   async function loadProfiles() {
-    profileGrid.replaceChildren(element("p", "connect-empty", "Loading approved profiles…"));
+    profileGrid.replaceChildren(element("p", "connect-empty", "Loading profiles…"));
     refreshButton.disabled = true;
     try {
       const result = await request("/api/connect/profiles");
@@ -217,21 +188,6 @@
       heading.append(element("strong", "", comment.author_alias));
       heading.append(element("time", "", new Date(comment.created_at).toLocaleString()));
       row.append(heading, element("p", "", comment.body));
-      if (state.account && comment.author_id !== state.account.member.user_id) {
-        const actions = element("div", "connect-member-actions");
-        const report = element("button", "connect-text-button", "Report");
-        report.type = "button";
-        report.addEventListener("click", () => reportMember(comment.author_id).catch((error) => {
-          showNotice(communityNotice, error.message, "error");
-        }));
-        const block = element("button", "connect-text-button", "Block");
-        block.type = "button";
-        block.addEventListener("click", () => blockMember(comment.author_id).catch((error) => {
-          showNotice(communityNotice, error.message, "error");
-        }));
-        actions.append(report, block);
-        row.append(actions);
-      }
       container.append(row);
     }
     if (!post.comments || !post.comments.length) {
@@ -284,7 +240,7 @@
       signup.href = "#join";
       card.append(signup);
     } else {
-      card.append(element("p", "connect-private-note", "Your account must be approved before you can comment."));
+      card.append(element("p", "connect-private-note", "Confirm your email before commenting."));
     }
     return card;
   }
@@ -296,7 +252,7 @@
       state.posts = Array.isArray(result.posts) ? result.posts : [];
       communityFeed.replaceChildren();
       if (!state.posts.length) {
-        communityFeed.append(element("p", "connect-empty", "There are no approved community topics yet."));
+        communityFeed.append(element("p", "connect-empty", "There are no community topics yet."));
         return;
       }
       for (const post of state.posts) communityFeed.append(renderPost(post));
@@ -313,22 +269,18 @@
     }
     for (const item of items) {
       const card = element("article", "connect-member-media-card");
-      card.append(element("p", "", `${item.media_type === "photo" ? "Photo" : "Video"} · ${item.moderation_status}`));
-      if (item.moderation_status === "approved") {
-        const preview = item.media_type === "photo"
-          ? document.createElement("img")
-          : document.createElement("video");
-        preview.src = item.signed_url;
-        if (preview instanceof HTMLVideoElement) {
-          preview.controls = true;
-          preview.playsInline = true;
-        } else {
-          preview.alt = "Approved non-identifying profile photo";
-        }
-        card.append(preview);
+      card.append(element("p", "", item.media_type === "photo" ? "Photo" : "Introduction video"));
+      const preview = item.media_type === "photo"
+        ? document.createElement("img")
+        : document.createElement("video");
+      preview.src = item.signed_url;
+      if (preview instanceof HTMLVideoElement) {
+        preview.controls = true;
+        preview.playsInline = true;
       } else {
-        card.append(element("p", "connect-private-note", "Private until a moderator reviews it."));
+        preview.alt = "Your profile photo";
       }
+      card.append(preview);
       const remove = element("button", "connect-text-button", "Remove");
       remove.type = "button";
       remove.addEventListener("click", async () => {
@@ -352,61 +304,9 @@
     profileForm.elements.alias.value = profile.display_name || "";
     profileForm.elements.adventure_story.value = profile.biography || "";
     profileForm.elements.is_visible.checked = Boolean(profile.is_visible);
+    profileForm.elements.whatsapp_number.value = result.whatsapp_number || "";
     renderKinkOptions(profileKinks, result.interest_ids || []);
     renderProfileMedia(result.media || []);
-  }
-
-  async function openChat(userId, alias) {
-    state.chatUserId = userId;
-    state.chatAlias = alias;
-    document.querySelector("#connect-chat-alias").textContent = alias;
-    chatPanel.hidden = false;
-    await loadChatMessages();
-    await loadThreads();
-    document.querySelector("#connect-chat-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }
-
-  async function loadChatMessages() {
-    if (!state.chatUserId) return;
-    const result = await request(`/api/connect/chat?with=${encodeURIComponent(state.chatUserId)}`);
-    chatMessages.replaceChildren();
-    for (const message of result.messages || []) {
-      const mine = message.sender_id === state.account.member.user_id;
-      const row = element("article", `connect-chat-message${mine ? " is-mine" : ""}`);
-      row.append(element("p", "", message.body));
-      row.append(element("time", "", new Date(message.created_at).toLocaleString()));
-      chatMessages.append(row);
-    }
-    if (!result.messages || !result.messages.length) {
-      chatMessages.append(element("p", "connect-empty", "Start a respectful conversation."));
-    }
-    chatMessages.scrollTop = chatMessages.scrollHeight;
-  }
-
-  async function loadThreads() {
-    if (!state.account || !state.account.email_confirmed
-      || state.account.member.status !== "approved") return;
-    const target = document.querySelector("#connect-chat-threads");
-    try {
-      const result = await request("/api/connect/chat/threads");
-      target.replaceChildren();
-      if (!result.threads || !result.threads.length) {
-        target.append(element("p", "connect-private-note", "Your chats will appear here."));
-        return;
-      }
-      for (const thread of result.threads) {
-        const button = element("button", "connect-thread-button");
-        button.type = "button";
-        button.append(element("strong", "", thread.alias));
-        button.append(element("span", "", thread.last_message));
-        button.addEventListener("click", () => openChat(thread.user_id, thread.alias).catch((error) => {
-          showNotice(accountNotice, error.message, "error");
-        }));
-        target.append(button);
-      }
-    } catch (error) {
-      showNotice(accountNotice, `Could not load your chats: ${error.message}`, "error");
-    }
   }
 
   async function loadAccount() {
@@ -423,18 +323,14 @@
       dashboard.hidden = false;
       document.querySelector("#connect-member-alias").textContent =
         result.member.profile && result.member.profile.display_name || "Member";
-      const memberStatus = result.member.member_type === "lady" && result.member.status !== "approved"
-        ? "Your lady account and profile are awaiting moderator approval. Your email and exact age are private."
-        : result.member.status === "approved"
-          ? "Your adult member account is active. Real names, exact ages and locations are never public."
-          : "Your account is awaiting moderator review.";
+      const memberStatus = "Your account is active. Real names, exact ages and locations are never public.";
       document.querySelector("#connect-member-status").textContent = result.email_confirmed
         ? memberStatus
-        : "Confirm your email using the link we sent before commenting or chatting.";
+        : "Confirm your email using the link we sent before commenting.";
       const isLady = result.member.member_type === "lady";
       document.querySelector("#connect-lady-tools").hidden = !isLady;
       if (isLady) await loadMemberProfile();
-      await Promise.all([loadThreads(), loadPosts()]);
+      await loadPosts();
     } catch (error) {
       showNotice(accountNotice, `Could not load your account: ${error.message}`, "error");
     }
@@ -504,20 +400,24 @@
     video.value = "";
     confirmed.checked = false;
     await loadMemberProfile();
-    showNotice(accountNotice, "Media uploaded privately for moderator review.", "success");
+    showNotice(accountNotice, "Your profile media was uploaded.", "success");
   }
 
-  function renderProfileGallery(items, alias) {
+  function renderProfileGallery(items, profile) {
     dialogMedia.replaceChildren();
+    dialogWhatsapp.hidden = !profile.can_message;
+    dialogWhatsapp.href = profile.can_message
+      ? `/api/connect/profiles/${encodeURIComponent(profile.id)}/message`
+      : "#";
     if (!items.length) {
-      dialogMedia.append(element("p", "connect-empty", "No approved media is available."));
+      dialogMedia.append(element("p", "connect-empty", "No profile media is available."));
       return;
     }
     for (const item of items) {
       if (item.media_type === "photo") {
         const image = document.createElement("img");
         image.src = item.signed_url;
-        image.alt = `Approved non-identifying photo for ${alias}`;
+        image.alt = `Profile photo for ${profile.alias}`;
         image.loading = "lazy";
         dialogMedia.append(image);
       } else {
@@ -526,7 +426,7 @@
         video.controls = true;
         video.preload = "metadata";
         video.playsInline = true;
-        video.setAttribute("aria-label", `Approved non-identifying video for ${alias}`);
+        video.setAttribute("aria-label", `Profile video for ${profile.alias}`);
         dialogMedia.append(video);
       }
     }
@@ -534,10 +434,10 @@
 
   async function openProfileGallery(profile) {
     dialogTitle.textContent = profile.alias;
-    dialogMedia.replaceChildren(element("p", "connect-empty", "Loading approved profile media…"));
+    dialogMedia.replaceChildren(element("p", "connect-empty", "Loading profile media…"));
     profileDialog.showModal();
     const result = await request(`/api/connect/profiles/${encodeURIComponent(profile.id)}/media`);
-    renderProfileGallery(result.media || [], profile.alias);
+    renderProfileGallery(result.media || [], profile);
   }
 
   signupForm.addEventListener("submit", async (event) => {
@@ -554,7 +454,8 @@
           email: String(form.get("email") || "").trim(),
           password: String(form.get("password") || ""),
           date_of_birth: String(form.get("date_of_birth") || ""),
-          adult_confirmed: form.get("adult_confirmed") === "on"
+          adult_confirmed: form.get("adult_confirmed") === "on",
+          invite_code: String(form.get("invite_code") || "").trim()
         }
       });
       if (result.needs_email_confirmation) {
@@ -606,11 +507,13 @@
           adventure_story: String(profileForm.elements.adventure_story.value || "").trim(),
           kink_ids: selectedKinkIds(),
           consent_confirmed: profileForm.elements.consent_confirmed.checked,
-          is_visible: profileForm.elements.is_visible.checked
+          is_visible: profileForm.elements.is_visible.checked,
+          whatsapp_number: String(profileForm.elements.whatsapp_number.value || "").trim()
         }
       });
       await loadAccount();
-      showNotice(accountNotice, "Profile saved. Changes are hidden until reviewed by a moderator.", "success");
+      await loadProfiles();
+      showNotice(accountNotice, "Profile saved.", "success");
     } catch (error) {
       showNotice(accountNotice, `Could not save your profile: ${error.message}`, "error");
     } finally {
@@ -632,7 +535,8 @@
         }
       });
       form.reset();
-      showNotice(accountNotice, "Topic submitted. It will appear after moderator review.", "success");
+      await loadPosts();
+      showNotice(accountNotice, "Topic published.", "success");
     } catch (error) {
       showNotice(accountNotice, `Could not submit the topic: ${error.message}`, "error");
     } finally {
@@ -640,42 +544,12 @@
     }
   });
 
-  chatForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (!state.chatUserId) return;
-    const button = chatForm.querySelector('button[type="submit"]');
-    button.disabled = true;
-    try {
-      await request(`/api/connect/chat?with=${encodeURIComponent(state.chatUserId)}`, {
-        method: "POST",
-        body: { body: String(chatForm.elements.body.value || "").trim() }
-      });
-      chatForm.reset();
-      await Promise.all([loadChatMessages(), loadThreads()]);
-    } catch (error) {
-      showNotice(accountNotice, `Could not send your message: ${error.message}`, "error");
-    } finally {
-      button.disabled = false;
-    }
-  });
-
-  document.querySelector("#connect-chat-block").addEventListener("click", () => {
-    if (state.chatUserId) blockMember(state.chatUserId).catch((error) => {
-      showNotice(accountNotice, error.message, "error");
-    });
-  });
-  document.querySelector("#connect-chat-report").addEventListener("click", () => {
-    if (state.chatUserId) reportMember(state.chatUserId).catch((error) => {
-      showNotice(accountNotice, error.message, "error");
-    });
-  });
   document.querySelector("#connect-logout").addEventListener("click", async () => {
     try {
       await request("/api/connect/auth/logout", { method: "POST", body: {} });
       state.account = null;
       dashboard.hidden = true;
       authForms.hidden = false;
-      chatPanel.hidden = true;
       showNotice(accountNotice, "You have signed out.", "success");
       await loadPosts();
     } catch (error) {
@@ -728,6 +602,16 @@
   });
 
   const birthDateInput = signupForm.elements.date_of_birth;
+  const memberTypeInput = signupForm.elements.member_type;
+  const inviteCodeField = document.querySelector("#connect-invite-code-field");
+  const inviteCodeInput = signupForm.elements.invite_code;
+  const updateInviteCodeVisibility = () => {
+    const ladySignup = memberTypeInput.value === "lady";
+    inviteCodeField.hidden = !ladySignup;
+    inviteCodeInput.required = ladySignup;
+  };
+  memberTypeInput.addEventListener("change", updateInviteCodeVisibility);
+  updateInviteCodeVisibility();
   const latestAdultDate = new Date();
   latestAdultDate.setUTCFullYear(latestAdultDate.getUTCFullYear() - 18);
   birthDateInput.max = latestAdultDate.toISOString().slice(0, 10);

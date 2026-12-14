@@ -1,13 +1,15 @@
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const { test } = require("node:test");
 const { createServer } = require("./server");
 
 const ladyId = "649b3446-d1e2-4467-90de-05553c0a184f";
 const guestId = "e66281f8-89fb-4bfc-b859-7f28f443bb69";
 const postId = "806629af-55ef-4135-9e69-58429f72bd9f";
-const connectionId = "5dd93b3b-e90b-4d34-a156-c19329303ea9";
+const ladyInviteCode = "L".repeat(32);
+const ladyInviteCodeHash = crypto.createHash("sha256").update(ladyInviteCode).digest("hex");
 
-test("Ladies Connect members create topics, registered guests comment and chat, and blocks prevent chat", async () => {
+test("Ladies Connect ladies publish topics and only registered members can comment", async () => {
   const realFetch = global.fetch;
   const envNames = [
     "VITE_SUPABASE_URL",
@@ -26,10 +28,8 @@ test("Ladies Connect members create topics, registered guests comment and chat, 
   });
   let insertedPost;
   let insertedComment;
-  let insertedMessage;
-  let blocked = false;
   const members = [
-    { user_id: ladyId, member_type: "lady", status: "pending", age_verified: true },
+    { user_id: ladyId, member_type: "lady", status: "approved", age_verified: true },
     { user_id: guestId, member_type: "guest", status: "approved", age_verified: true }
   ];
 
@@ -46,6 +46,11 @@ test("Ladies Connect members create topics, registered guests comment and chat, 
         expires_in: 3600,
         user: { id: isLady ? ladyId : guestId, email }
       });
+    }
+    if (url.pathname.endsWith("/connect_signup_codes")) {
+      return Response.json(url.searchParams.get("code_hash") === `eq.${ladyInviteCodeHash}`
+        ? [{ code_hash: ladyInviteCodeHash }]
+        : []);
     }
     if (url.pathname === "/auth/v1/user") {
       const isLady = options.headers.Authorization === "Bearer lady-access-token";
@@ -89,20 +94,6 @@ test("Ladies Connect members create topics, registered guests comment and chat, 
         created_at: "2026-12-14T08:01:00Z"
       }]);
     }
-    if (url.pathname.endsWith("/connect_blocks")) {
-      assert.match(url.searchParams.get("or") || "", /blocker_id\.eq\..*blocked_id\.eq\./);
-      return Response.json(blocked ? [{ blocker_id: ladyId }] : []);
-    }
-    if (url.pathname.endsWith("/connect_connections")) {
-      if (options.method === "POST") {
-        return Response.json([{ id: connectionId }]);
-      }
-      return Response.json([]);
-    }
-    if (url.pathname.endsWith("/connect_messages") && options.method === "POST") {
-      insertedMessage = JSON.parse(options.body);
-      return Response.json([{ id: 1, ...insertedMessage, created_at: "2026-12-14T08:02:00Z" }]);
-    }
     throw new Error(`Unexpected Supabase request: ${url.pathname} ${options.method || "GET"}`);
   };
 
@@ -125,6 +116,7 @@ test("Ladies Connect members create topics, registered guests comment and chat, 
           password: "a-long-test-password",
           alias: memberType === "lady" ? "Hidden Orchid" : "Guest Fern",
           member_type: memberType,
+          ...(memberType === "lady" ? { invite_code: ladyInviteCode } : {}),
           date_of_birth: "1990-01-01",
           adult_confirmed: true
         })
@@ -151,7 +143,7 @@ test("Ladies Connect members create topics, registered guests comment and chat, 
     });
     assert.equal(createPost.status, 201, await createPost.text());
     assert.equal(insertedPost.author_id, ladyId);
-    assert.equal(insertedPost.moderation_status, "pending");
+    assert.equal(insertedPost.moderation_status, "approved");
 
     const guestCookie = await signup("guest@example.test", "guest");
     const guestPost = await fetch(`${origin}/api/connect/posts`, {
@@ -177,22 +169,10 @@ test("Ladies Connect members create topics, registered guests comment and chat, 
     assert.equal(insertedComment.author_id, guestId);
     assert.equal(insertedComment.moderation_status, "approved");
 
-    const chat = await fetch(`${origin}/api/connect/chat?with=${ladyId}`, {
-      method: "POST",
-      headers: { Origin: origin, Cookie: `${ageCookie}; ${guestCookie}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ body: "Hello, Hidden Orchid." })
+    const removedChat = await fetch(`${origin}/api/connect/chat?with=${ladyId}`, {
+      headers: { Cookie: `${ageCookie}; ${guestCookie}` }
     });
-    assert.equal(chat.status, 201, await chat.text());
-    assert.equal(insertedMessage.sender_id, guestId);
-    assert.equal(insertedMessage.recipient_id, ladyId);
-
-    blocked = true;
-    const blockedChat = await fetch(`${origin}/api/connect/chat?with=${ladyId}`, {
-      method: "POST",
-      headers: { Origin: origin, Cookie: `${ageCookie}; ${guestCookie}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ body: "This should not be sent." })
-    });
-    assert.equal(blockedChat.status, 403);
+    assert.equal(removedChat.status, 404);
   } finally {
     global.fetch = realFetch;
     for (const [name, value] of Object.entries(savedEnv)) {

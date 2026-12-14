@@ -54,12 +54,12 @@
           <div class="connect-container connect-hero-content">
             <p class="connect-kicker">SANDRA'S HOUSE OF SIN · 18+ ONLY</p>
               <h1>Meet the<br><em>ladies.</em></h1>
-              <p>Discover anonymous profiles, join conversations, and take part in an adults-only community created by its members.</p>
+              <p>Browse member-created profiles and adult community topics. Message the ladies directly through WhatsApp.</p>
             <div class="connect-hero-actions">
               <a class="button button-gold" href="#discover">Discover</a>
                 <a class="button button-outline" href="#community">Join the conversation</a>
             </div>
-            <span class="connect-privacy-note">Only aliases, kinks and adventure stories are public. Real names, exact ages and locations are never shown. Media is reviewed to avoid identifying details.</span>
+            <span class="connect-privacy-note">Only aliases, kinks and adventure stories are public. Real names, exact ages and locations are never shown. Each lady chooses whether to share a WhatsApp contact.</span>
           </div>
         </section>
 
@@ -68,7 +68,7 @@
               <div class="connect-section-heading">
                 <p class="connect-kicker">18+ MEMBER COMMUNITY</p>
                 <h2>Join the <em>conversation.</em></h2>
-                <p>Browse profiles and approved topics without an account. Register and confirm your email to comment or chat. Lady accounts can create profiles and start community topics after adult approval.</p>
+                <p>Browse public profiles and topics without an account. Register and confirm your email only when you want to comment. Ladies need a one-time signup code from the admin.</p>
               </div>
               <p class="connect-notice" id="connect-account-notice" role="status" aria-live="polite"></p>
               <div class="connect-auth-grid" id="connect-auth-forms">
@@ -79,6 +79,9 @@
                       <option value="guest">Community member</option>
                       <option value="lady">Lady profile</option>
                     </select>
+                  </label>
+                  <label id="connect-invite-code-field" hidden>One-time lady signup code
+                    <input name="invite_code" maxlength="64" autocomplete="off">
                   </label>
                   <label>Public alias (never your real name)
                     <input name="alias" maxlength="80" minlength="2" autocomplete="nickname" required>
@@ -120,13 +123,16 @@
                 </div>
                 <div id="connect-lady-tools" hidden>
                   <form class="connect-auth-card connect-profile-editor" id="connect-profile-form">
-                    <h3>Your anonymous profile</h3>
+                    <h3>Your profile</h3>
                     <p>Use an alias only. Do not include real names, exact locations, contact details or identifying clues in your adventure story.</p>
                     <label>Public alias
                       <input name="alias" maxlength="80" minlength="2" required>
                     </label>
                     <label>Adventure story · what should someone expect?
                       <textarea name="adventure_story" maxlength="1000" rows="5"></textarea>
+                    </label>
+                    <label>WhatsApp number (international format, e.g. +2348012345678)
+                      <input name="whatsapp_number" type="tel" maxlength="20" autocomplete="tel">
                     </label>
                     <fieldset class="connect-kink-fieldset">
                       <legend>Choose your kinks</legend>
@@ -138,14 +144,14 @@
                     </label>
                     <label class="connect-auth-check">
                       <input name="is_visible" type="checkbox">
-                      <span>Request that my profile be visible after moderator approval.</span>
+                      <span>Show my profile publicly.</span>
                     </label>
-                    <button class="button button-gold" type="submit">Save profile for review</button>
-                    <p class="connect-private-note">Your age and email remain private. A moderator must approve your profile and media before they appear publicly.</p>
+                    <button class="button button-gold" type="submit">Save my profile</button>
+                    <p class="connect-private-note">Your age and email remain private. Your WhatsApp number is only used when someone chooses to message you.</p>
                   </form>
                   <section class="connect-member-media">
                     <h3>Profile media</h3>
-                    <p>Photos are re-encoded to remove image metadata. Do not upload a recognizable face, voice, tattoos, distinctive marks or identifiable backgrounds. New media is private until moderator approval.</p>
+                    <p>Photos are re-encoded to remove image metadata. Do not upload a recognizable face, voice, tattoos, distinctive marks or identifiable backgrounds. Uploaded media appears on your public profile.</p>
                     <label>Non-identifying photos (WebP, up to 10 MB each)
                       <input id="connect-photo-upload" type="file" accept="image/webp" multiple>
                     </label>
@@ -167,27 +173,9 @@
                     <label>Tell the community more
                       <textarea name="body" maxlength="5000" rows="5" required></textarea>
                     </label>
-                    <button class="button button-gold" type="submit">Submit topic for review</button>
-                    <p class="connect-private-note">Topics are reviewed before appearing in the community.</p>
+                    <button class="button button-gold" type="submit">Publish topic</button>
                   </form>
                 </div>
-                <section class="connect-chat-section">
-                  <h3>Your private chats</h3>
-                  <div id="connect-chat-threads" class="connect-chat-threads"></div>
-                  <div id="connect-chat-panel" hidden>
-                    <div class="connect-chat-heading">
-                      <h4 id="connect-chat-alias"></h4>
-                      <button class="button button-outline" id="connect-chat-block" type="button">Block</button>
-                      <button class="button button-outline" id="connect-chat-report" type="button">Report</button>
-                    </div>
-                    <div id="connect-chat-messages" class="connect-chat-messages" aria-live="polite"></div>
-                    <form id="connect-chat-form" class="connect-chat-form">
-                      <label class="sr-only" for="connect-chat-input">Message</label>
-                      <textarea id="connect-chat-input" name="body" maxlength="3000" rows="2" required placeholder="Write a respectful message"></textarea>
-                      <button class="button button-gold" type="submit">Send</button>
-                    </form>
-                  </div>
-                </section>
               </section>
             </div>
         </section>
@@ -197,7 +185,7 @@
             <div class="connect-section-heading">
               <p class="connect-kicker">MEMBER-CREATED PROFILES</p>
               <h2>Discover the <em>ladies.</em></h2>
-              <p>Profiles show only an alias, selected kinks and an adventure story about what to expect. Members must register and confirm their email before starting a private chat.</p>
+              <p>Profiles show an alias, selected kinks and an adventure story. Choose Message to open WhatsApp directly; no account is needed.</p>
             </div>
             <p class="connect-notice" id="connect-feed-notice" role="status" aria-live="polite"></p>
             <form class="connect-filters" id="connect-filters">
@@ -216,7 +204,7 @@
             <div class="connect-section-heading">
               <p class="connect-kicker">MEMBER STORIES & DISCUSSION</p>
               <h2>The <em>community.</em></h2>
-              <p>Explore topics from the ladies. Register and sign in to join the conversation in comments or private chat.</p>
+              <p>Explore topics from the ladies. Register and confirm your email only when you want to comment.</p>
             </div>
             <p class="connect-notice" id="connect-community-notice" role="status" aria-live="polite"></p>
             <div class="connect-community-feed" id="connect-community-feed"></div>
@@ -234,7 +222,7 @@
           <button class="button button-outline" id="connect-dialog-close" type="button">Close</button>
         </div>
         <div class="connect-dialog-media" id="connect-dialog-media"></div>
-        <a class="button button-gold" id="connect-dialog-whatsapp" href="#" hidden>Enquire about this profile</a>
+        <a class="button button-gold" id="connect-dialog-whatsapp" href="#" target="_blank" rel="noopener noreferrer" hidden>Message on WhatsApp</a>
       </dialog>
     </main>
 
@@ -247,6 +235,6 @@
     </footer>
 
     <script src="script.js"></script>
-    <script src="ladies-connect.js?v=20261214"></script>
+    <script src="ladies-connect.js?v=2026121401"></script>
   </body>
 </html>

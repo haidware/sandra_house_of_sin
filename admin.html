@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=20261211">
   <link rel="stylesheet" href="admin.css?v=20261206">
-  <link rel="stylesheet" href="admin-connect.css?v=20261213">
+  <link rel="stylesheet" href="admin-connect.css?v=2026121401">
 </head>
 <body class="inner-page admin-page">
   <header class="nav-wrap">
@@ -33,7 +33,7 @@
     <section class="admin-setup" id="admin-setup" hidden>
       <h2>Admin setup required</h2>
       <p>Set <code>VITE_SUPABASE_URL</code>, <code>VITE_SUPABASE_ANON_KEY</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>, <code>SUPER_USER_NAME</code> and <code>SUPER_USER_PASS_KEY</code> in your Railway service's Variables tab, then redeploy.</p>
-      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run the site migrations in filename order, including all Ladies Connect migrations ending in <code>20261210000000</code>, <code>20261213140000</code>, <code>20261213150000</code> and <code>20261214000000</code>.</p>
+      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run all site migrations in filename order, including the latest Ladies Connect migration.</p>
     </section>
 
     <form class="admin-login" id="login-form" hidden>
@@ -171,11 +171,11 @@
       <section class="admin-panel" data-admin-panel="ladies" hidden>
         <div class="ladies-admin-heading">
           <div>
-            <p class="kicker">MEMBER PROFILES & COMMUNITY MODERATION</p>
+            <p class="kicker">LADIES CONNECT SETTINGS</p>
             <h2>Ladies <em>Connect</em></h2>
-            <p>Ladies create and manage their own anonymous profiles. Review adult accounts, profile consent and media before approving a profile or publishing member topics.</p>
+            <p>Manage the available kinks and generate one-time signup codes for ladies. Ladies manage their own profiles, media, topics and WhatsApp contact.</p>
           </div>
-          <button class="button button-outline" id="connect-admin-refresh" type="button">Refresh profiles</button>
+          <button class="button button-outline" id="connect-admin-refresh" type="button">Refresh</button>
         </div>
         <div class="ladies-admin-grid">
           <section class="admin-list-panel ladies-admin-interests">
@@ -187,20 +187,11 @@
             </form>
             <div id="connect-admin-interests" class="connect-admin-list"></div>
           </section>
-          <section class="admin-list-panel ladies-admin-members">
-            <div class="admin-list-heading"><h2>Lady profiles, accounts & media</h2><button class="button button-outline" id="connect-admin-refresh-members" type="button">Refresh</button></div>
-            <p class="admin-empty">Review the private age declaration, alias, profile consent and submitted media before approving a lady account.</p>
-            <div id="connect-admin-lady-members" class="connect-admin-list"></div>
-          </section>
-          <section class="admin-list-panel ladies-admin-members">
-            <div class="admin-list-heading"><h2>Community moderation</h2><button class="button button-outline" id="connect-admin-refresh-community" type="button">Refresh</button></div>
-            <p class="admin-empty">Topics are reviewed before publication. Review member reports and remove content that violates the community rules.</p>
-            <h3>Topics awaiting review</h3>
-            <div id="connect-admin-pending-posts" class="connect-admin-list"></div>
-            <h3>Comments awaiting review</h3>
-            <div id="connect-admin-pending-comments" class="connect-admin-list"></div>
-            <h3>Open member reports</h3>
-            <div id="connect-admin-open-reports" class="connect-admin-list"></div>
+          <section class="admin-list-panel">
+            <div class="admin-list-heading"><h2>Lady signup codes</h2></div>
+            <p class="admin-empty">Generate a one-time code and share it privately with a lady. The code is shown only once and can create one account.</p>
+            <button class="button button-gold" id="connect-admin-generate-code" type="button">Generate signup code</button>
+            <div id="connect-admin-code-result" class="connect-admin-code-result" role="status" aria-live="polite"></div>
           </section>
         </div>
       </section>
@@ -208,6 +199,6 @@
   </main>
   <script src="admin.js?v=20261206"></script>
   <script src="admin-tickets.js?v=20261211"></script>
-  <script src="admin-connect.js?v=20261214"></script>
+  <script src="admin-connect.js?v=2026121401"></script>
 </body>
 </html>

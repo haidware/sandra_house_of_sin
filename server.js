@@ -673,11 +673,8 @@ async function requireConnectAccount(request, response, config, options = {}) {
     throw new HttpError(403, "Confirm your email address before using the community.");
   }
   const { member } = account;
-  if (!member.age_verified || member.status === "rejected" || member.status === "suspended") {
+  if (!member.age_verified || member.status !== "approved") {
     throw new HttpError(403, "This account cannot use Ladies Connect. Contact the site administrator for help.");
-  }
-  if (!options.allowPending && member.status !== "approved") {
-    throw new HttpError(403, "Your account is awaiting admin approval.");
   }
   if (options.lady && member.member_type !== "lady") {
     throw new HttpError(403, "Only lady accounts can manage a public lady profile or create community topics.");
@@ -733,15 +730,6 @@ function validateConnectListing(body) {
   };
 }
 
-function normalizeAdminWhatsappNumber(value) {
-  if (typeof value !== "string") throw new HttpError(400, "Enter the admin WhatsApp number.");
-  const number = value.trim().replace(/[\s()-]/g, "");
-  if (number && !/^\+?[1-9]\d{7,14}$/.test(number)) {
-    throw new HttpError(400, "Enter a valid WhatsApp number in international format.");
-  }
-  return number;
-}
-
 async function setConnectListingInterests(config, listingId, interestIds) {
   if (interestIds.length) {
     const query = new URLSearchParams({
@@ -766,6 +754,15 @@ async function setConnectListingInterests(config, listingId, interestIds) {
       prefer: "return=minimal"
     });
   }
+}
+
+function normalizeLadyWhatsappNumber(value) {
+  if (typeof value !== "string") throw new HttpError(400, "Enter a WhatsApp number in international format.");
+  const number = value.trim().replace(/[\s()+-]/g, "");
+  if (number && !/^[1-9]\d{7,14}$/.test(number)) {
+    throw new HttpError(400, "Enter a valid WhatsApp number in international format.");
+  }
+  return number;
 }
 
 async function setConnectProfileInterests(config, userId, interestIds) {
@@ -824,6 +821,13 @@ async function loadPublicLadyProfiles(config) {
       "connect_interests?is_active=eq.true&select=id,name,sort_order&order=sort_order.asc,name.asc"
     )
   ]);
+  const contacts = await supabaseRequest(
+    config,
+    `connect_contact_preferences?user_id=${encodeURIComponent(ids)}&whatsapp_enabled=eq.true&select=user_id,whatsapp_number`
+  );
+  const messageableIds = new Set((contacts || [])
+    .filter((contact) => /^[1-9]\d{7,14}$/.test(contact.whatsapp_number))
+    .map((contact) => contact.user_id));
   const kinksByUser = new Map();
   for (const row of profileKinks || []) {
     if (!row.connect_interests || !row.connect_interests.is_active) continue;
@@ -846,6 +850,7 @@ async function loadPublicLadyProfiles(config) {
       adventure_story: profile.biography,
       kinks: kinksByUser.get(profile.user_id) || [],
       is_featured: profile.is_featured,
+      can_message: messageableIds.has(profile.user_id),
       thumbnail_url: thumbnail ? await signedConnectMediaUrl(config, thumbnail.object_path) : ""
     };
   }));
@@ -860,7 +865,7 @@ async function connectProfileIsPublic(config, userId) {
     ),
     supabaseRequest(
       config,
-      `connect_profiles?user_id=eq.${userId}&moderation_status=eq.approved&is_visible=eq.true&consent_confirmed=eq.true&select=user_id&limit=1`
+      `connect_profiles?user_id=eq.${userId}&is_visible=eq.true&consent_confirmed=eq.true&select=user_id&limit=1`
     )
   ]);
   return Boolean(members && members.length && profiles && profiles.length);
@@ -878,57 +883,6 @@ async function connectUserAliases(config, userIds) {
     profile.user_id,
     profile.display_name || "Member"
   ]));
-}
-
-async function requireUnblockedConnectUsers(config, userA, userB) {
-  const [memberA, memberB] = [userA, userB].sort();
-  const query = new URLSearchParams({
-    or: `(and(blocker_id.eq.${memberA},blocked_id.eq.${memberB}),and(blocker_id.eq.${memberB},blocked_id.eq.${memberA}))`,
-    select: "blocker_id",
-    limit: "1"
-  });
-  const blocks = await supabaseRequest(
-    config,
-    `connect_blocks?${query}`
-  );
-  if (blocks && blocks.length) throw new HttpError(403, "This conversation is unavailable.");
-}
-
-async function getOrCreateConnectConversation(config, userId, recipientId) {
-  if (userId === recipientId) throw new HttpError(400, "You cannot start a conversation with yourself.");
-  await requireUnblockedConnectUsers(config, userId, recipientId);
-  const [memberA, memberB] = [userId, recipientId].sort();
-  const query = new URLSearchParams({
-    member_a: `eq.${memberA}`,
-    member_b: `eq.${memberB}`,
-    select: "id,status",
-    limit: "1"
-  });
-  const existing = await supabaseRequest(config, `connect_connections?${query}`);
-  if (existing && existing.length) {
-    if (existing[0].status === "blocked") throw new HttpError(403, "This conversation is unavailable.");
-    if (existing[0].status !== "accepted") {
-      await supabaseRequest(config, `connect_connections?id=eq.${existing[0].id}`, {
-        method: "PATCH",
-        body: { status: "accepted" },
-        prefer: "return=minimal"
-      });
-    }
-    return existing[0].id;
-  }
-  const created = await supabaseRequest(config, "connect_connections?select=id", {
-    method: "POST",
-    body: {
-      member_a: memberA,
-      member_b: memberB,
-      requested_by: userId,
-      recipient_id: recipientId,
-      status: "accepted"
-    },
-    prefer: "return=representation"
-  });
-  if (!created || !created.length) throw new HttpError(502, "Could not start this conversation.");
-  return created[0].id;
 }
 
 async function handlePublicConnectApi(request, response, requestUrl) {
@@ -968,13 +922,29 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     const password = typeof body.password === "string" ? body.password : "";
     const alias = typeof body.alias === "string" ? body.alias.trim() : "";
     const memberType = body.member_type;
+    const inviteCode = typeof body.invite_code === "string" ? body.invite_code.trim() : "";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254
       || password.length < 12 || password.length > 128
       || alias.length < 2 || alias.length > 80
       || !["lady", "guest"].includes(memberType)
       || body.adult_confirmed !== true
-      || !isAdultDateOfBirth(body.date_of_birth)) {
+      || !isAdultDateOfBirth(body.date_of_birth)
+      || (memberType === "lady" && !/^[A-Za-z0-9_-]{32}$/.test(inviteCode))) {
       throw new HttpError(400, "Enter a valid email, 12-character password, public alias, adult date of birth and 18+ confirmation.");
+    }
+    let inviteCodeHash = "";
+    if (memberType === "lady") {
+      inviteCodeHash = crypto.createHash("sha256").update(inviteCode).digest("hex");
+      const codeQuery = new URLSearchParams({
+        code_hash: `eq.${inviteCodeHash}`,
+        used_at: "is.null",
+        select: "code_hash",
+        limit: "1"
+      });
+      const availableCodes = await supabaseRequest(config, `connect_signup_codes?${codeQuery}`);
+      if (!availableCodes || !availableCodes.length) {
+        throw new HttpError(400, "This lady signup code is invalid or has already been used.");
+      }
     }
     const created = await connectAuthRequest(config, "signup", {
       body: {
@@ -984,7 +954,8 @@ async function handlePublicConnectApi(request, response, requestUrl) {
           connect_member_type: memberType,
           connect_date_of_birth: body.date_of_birth,
           connect_display_name: alias,
-          connect_adult_confirmed: true
+          connect_adult_confirmed: true,
+          ...(memberType === "lady" ? { connect_signup_code_hash: inviteCodeHash } : {})
         }
       }
     });
@@ -1071,7 +1042,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
   }
 
   if (pathname === "/api/connect/me" && request.method === "GET") {
-    const account = await requireConnectAccount(request, response, config, { allowPending: true });
+    const account = await requireConnectAccount(request, response, config);
     const { member, profile } = account;
     const [profileInterests, media] = await Promise.all([
       supabaseRequest(
@@ -1083,6 +1054,10 @@ async function handlePublicConnectApi(request, response, requestUrl) {
         `connect_media?user_id=eq.${member.user_id}&select=id,media_type,moderation_status,object_path,created_at&order=created_at.desc`
       )
     ]);
+    const contacts = await supabaseRequest(
+      config,
+      `connect_contact_preferences?user_id=eq.${member.user_id}&select=whatsapp_enabled,whatsapp_number&limit=1`
+    );
     const profileMedia = await Promise.all((media || []).map(async (item) => ({
       id: item.id,
       media_type: item.media_type,
@@ -1097,6 +1072,9 @@ async function handlePublicConnectApi(request, response, requestUrl) {
         status: member.status,
         profile
       },
+      whatsapp_number: contacts && contacts[0] && contacts[0].whatsapp_enabled
+        ? contacts[0].whatsapp_number
+        : "",
       interest_ids: (profileInterests || []).map((item) => item.interest_id),
       media: profileMedia
     });
@@ -1105,10 +1083,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
 
   if (pathname === "/api/connect/me/profile" && request.method === "PATCH") {
     if (!isSameOrigin(request)) throw new HttpError(403, "This profile update was rejected.");
-    const account = await requireConnectAccount(request, response, config, {
-      allowPending: true,
-      lady: true
-    });
+    const account = await requireConnectAccount(request, response, config, { lady: true });
     const body = await readJsonBody(request, 16384);
     const alias = typeof body.alias === "string" ? body.alias.trim() : "";
     const story = typeof body.adventure_story === "string" ? body.adventure_story.trim() : "";
@@ -1117,6 +1092,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
       || !Array.isArray(body.kink_ids) || body.kink_ids.length > 30) {
       throw new HttpError(400, "Enter a public alias, a story up to 1,000 characters, confirm consent, and choose up to 30 kinks.");
     }
+    const whatsappNumber = normalizeLadyWhatsappNumber(body.whatsapp_number);
     const updated = await supabaseRequest(
       config,
       `connect_profiles?user_id=eq.${account.member.user_id}&select=user_id`,
@@ -1126,10 +1102,10 @@ async function handlePublicConnectApi(request, response, requestUrl) {
           display_name: alias,
           location: "",
           biography: story,
-          moderation_status: "pending",
+          moderation_status: "approved",
           is_visible: body.is_visible,
           consent_confirmed: true,
-          is_featured: false
+          is_featured: Boolean(account.profile && account.profile.is_featured)
         },
         prefer: "return=representation"
       }
@@ -1140,16 +1116,22 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     } catch (error) {
       throw new HttpError(502, `Profile saved, but its kink selections could not be updated: ${error.message}`);
     }
-    sendJson(response, 200, { updated: true, moderation_status: "pending" });
+    await supabaseRequest(config, "connect_contact_preferences?on_conflict=user_id", {
+      method: "POST",
+      body: {
+        user_id: account.member.user_id,
+        whatsapp_enabled: Boolean(whatsappNumber),
+        whatsapp_number: whatsappNumber
+      },
+      prefer: "resolution=merge-duplicates,return=minimal"
+    });
+    sendJson(response, 200, { updated: true });
     return;
   }
 
   if (pathname === "/api/connect/me/media" && request.method === "POST") {
     if (!isSameOrigin(request)) throw new HttpError(403, "This media upload was rejected.");
-    const account = await requireConnectAccount(request, response, config, {
-      allowPending: true,
-      lady: true
-    });
+    const account = await requireConnectAccount(request, response, config, { lady: true });
     const mediaType = requestUrl.searchParams.get("type");
     const contentType = String(request.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
     const mediaConfig = mediaType === "photo"
@@ -1171,7 +1153,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     const maximumCount = mediaType === "photo" ? 5 : 1;
     if (existing && existing.length >= maximumCount) {
       throw new HttpError(409, mediaType === "photo"
-        ? "A profile can have up to five photos, including photos awaiting review."
+        ? "A profile can have up to five photos."
         : "A profile can have one introduction video.");
     }
     const buffer = await readRequestBuffer(request, mediaConfig.maximumBytes);
@@ -1185,7 +1167,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
           user_id: account.member.user_id,
           media_type: mediaType,
           object_path: objectPath,
-          moderation_status: "pending"
+          moderation_status: "approved"
         },
         prefer: "return=representation"
       });
@@ -1206,10 +1188,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
   const memberMediaMatch = pathname.match(/^\/api\/connect\/me\/media\/([^/]+)$/);
   if (memberMediaMatch && request.method === "DELETE") {
     if (!isSameOrigin(request)) throw new HttpError(403, "This media removal was rejected.");
-    const account = await requireConnectAccount(request, response, config, {
-      allowPending: true,
-      lady: true
-    });
+    const account = await requireConnectAccount(request, response, config, { lady: true });
     const mediaId = validConnectUuid(memberMediaMatch[1]);
     const media = await supabaseRequest(
       config,
@@ -1226,6 +1205,38 @@ async function handlePublicConnectApi(request, response, requestUrl) {
   }
 
   const profileMediaMatch = pathname.match(/^\/api\/connect\/profiles\/([^/]+)\/media$/);
+  const profileMessageMatch = pathname.match(/^\/api\/connect\/profiles\/([^/]+)\/message$/);
+  if (request.method === "GET" && profileMessageMatch) {
+    if (!hasConfirmedConnectAge(request, config)) {
+      throw new HttpError(403, "Confirm that you are at least 18 to message a profile.");
+    }
+    const userId = validConnectUuid(profileMessageMatch[1]);
+    if (!await connectProfileIsPublic(config, userId)) {
+      throw new HttpError(404, "This profile is not available.");
+    }
+    const contacts = await supabaseRequest(
+      config,
+      `connect_contact_preferences?user_id=eq.${userId}&whatsapp_enabled=eq.true&select=whatsapp_number&limit=1`
+    );
+    const number = contacts && contacts[0]
+      ? normalizeLadyWhatsappNumber(contacts[0].whatsapp_number)
+      : "";
+    if (!number) throw new HttpError(404, "This lady is not accepting WhatsApp messages.");
+    const whatsappUrl = new URL(`https://wa.me/${number}`);
+    whatsappUrl.searchParams.set(
+      "text",
+      "Hi, I found your profile on Sandra's House of Sin and would like to connect."
+    );
+    response.writeHead(302, {
+      "Cache-Control": "no-store",
+      "Location": whatsappUrl.href,
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff"
+    });
+    response.end();
+    return;
+  }
+
   if (request.method === "GET" && profileMediaMatch) {
     if (!hasConfirmedConnectAge(request, config)) {
       throw new HttpError(403, "Confirm that you are at least 18 to view profiles.");
@@ -1328,10 +1339,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
 
   if (pathname === "/api/connect/posts" && request.method === "POST") {
     if (!isSameOrigin(request)) throw new HttpError(403, "This community post was rejected.");
-    const account = await requireConnectAccount(request, response, config, {
-      allowPending: true,
-      lady: true
-    });
+    const account = await requireConnectAccount(request, response, config, { lady: true });
     const body = await readJsonBody(request, 8192);
     const topic = typeof body.topic === "string" ? body.topic.trim() : "";
     const postBody = typeof body.body === "string" ? body.body.trim() : "";
@@ -1344,12 +1352,12 @@ async function handlePublicConnectApi(request, response, requestUrl) {
         author_id: account.member.user_id,
         topic,
         body: postBody,
-        moderation_status: "pending"
+        moderation_status: "approved"
       },
       prefer: "return=representation"
     });
     if (!created || !created.length) throw new HttpError(502, "Your community post could not be submitted.");
-    sendJson(response, 201, { post: created[0], moderation_status: "pending" });
+    sendJson(response, 201, { post: created[0], moderation_status: "approved" });
     return;
   }
 
@@ -1389,144 +1397,27 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     return;
   }
 
-  if (pathname === "/api/connect/chat/threads" && request.method === "GET") {
-    const account = await requireConnectAccount(request, response, config);
-    const query = new URLSearchParams({
-      or: `(sender_id.eq.${account.member.user_id},recipient_id.eq.${account.member.user_id})`,
-      select: "id,connection_id,sender_id,recipient_id,body,created_at",
-      order: "created_at.desc",
-      limit: "500"
-    });
-    const messages = await supabaseRequest(config, `connect_messages?${query}`);
-    const latestByOther = new Map();
-    for (const message of messages || []) {
-      const otherId = message.sender_id === account.member.user_id
-        ? message.recipient_id
-        : message.sender_id;
-      if (!latestByOther.has(otherId)) latestByOther.set(otherId, message);
-    }
-    const aliases = await connectUserAliases(config, [...latestByOther.keys()]);
-    sendJson(response, 200, {
-      threads: [...latestByOther.entries()].map(([userId, message]) => ({
-        user_id: userId,
-        alias: aliases.get(userId) || "Member",
-        last_message: message.body,
-        last_message_at: message.created_at
-      }))
-    });
-    return;
-  }
-
-  if (pathname === "/api/connect/chat" && (request.method === "GET" || request.method === "POST")) {
-    if (request.method === "POST" && !isSameOrigin(request)) {
-      throw new HttpError(403, "This message was rejected.");
-    }
-    const account = await requireConnectAccount(request, response, config);
-    const otherId = validConnectUuid(requestUrl.searchParams.get("with"));
-    if (otherId === account.member.user_id) throw new HttpError(400, "You cannot message yourself.");
-    const members = await supabaseRequest(
-      config,
-      `connect_members?user_id=in.(${[account.member.user_id, otherId].sort().join(",")})&status=eq.approved&age_verified=eq.true&select=user_id,member_type`
-    );
-    if (!members || members.length !== 2) throw new HttpError(404, "This member is not available for chat.");
-    const otherMember = members.find((member) => member.user_id === otherId);
-    if (!otherMember) throw new HttpError(404, "This member is not available for chat.");
-    if (otherMember.member_type === "lady" && !await connectProfileIsPublic(config, otherId)) {
-      throw new HttpError(404, "This profile is not available for chat.");
-    }
-    await requireUnblockedConnectUsers(config, account.member.user_id, otherId);
-    const [memberA, memberB] = [account.member.user_id, otherId].sort();
-    const connectionQuery = new URLSearchParams({
-      member_a: `eq.${memberA}`,
-      member_b: `eq.${memberB}`,
-      status: "eq.accepted",
-      select: "id",
-      limit: "1"
-    });
-    let conversations = await supabaseRequest(config, `connect_connections?${connectionQuery}`);
-    if (request.method === "POST") {
-      const body = await readJsonBody(request, 8192);
-      const messageBody = typeof body.body === "string" ? body.body.trim() : "";
-      if (!messageBody || messageBody.length > 3000) {
-        throw new HttpError(400, "Write a message up to 3,000 characters.");
-      }
-      const connectionId = await getOrCreateConnectConversation(config, account.member.user_id, otherId);
-      const created = await supabaseRequest(config, "connect_messages?select=id,body,created_at,sender_id", {
-        method: "POST",
-        body: {
-          connection_id: connectionId,
-          sender_id: account.member.user_id,
-          recipient_id: otherId,
-          body: messageBody
-        },
-        prefer: "return=representation"
-      });
-      if (!created || !created.length) throw new HttpError(502, "Your message could not be sent.");
-      sendJson(response, 201, { message: created[0] });
-      return;
-    }
-    if (!conversations || !conversations.length) {
-      sendJson(response, 200, { messages: [] });
-      return;
-    }
-    const messages = await supabaseRequest(
-      config,
-      `connect_messages?connection_id=eq.${conversations[0].id}&select=id,sender_id,recipient_id,body,created_at&order=created_at.asc&limit=200`
-    );
-    sendJson(response, 200, { messages: messages || [] });
-    return;
-  }
-
-  const memberActionMatch = pathname.match(/^\/api\/connect\/members\/([^/]+)\/(block|report)$/);
-  if (memberActionMatch && request.method === "POST") {
-    if (!isSameOrigin(request)) throw new HttpError(403, "This member action was rejected.");
-    const account = await requireConnectAccount(request, response, config);
-    const otherId = validConnectUuid(memberActionMatch[1]);
-    if (otherId === account.member.user_id) throw new HttpError(400, "You cannot report or block your own account.");
-    const other = await supabaseRequest(
-      config,
-      `connect_members?user_id=eq.${otherId}&select=user_id&limit=1`
-    );
-    if (!other || !other.length) throw new HttpError(404, "Member not found.");
-    if (memberActionMatch[2] === "block") {
-      await supabaseRequest(config, "connect_blocks?on_conflict=blocker_id,blocked_id", {
-        method: "POST",
-        body: { blocker_id: account.member.user_id, blocked_id: otherId },
-        prefer: "resolution=merge-duplicates,return=minimal"
-      });
-      const [memberA, memberB] = [account.member.user_id, otherId].sort();
-      await supabaseRequest(
-        config,
-        `connect_connections?member_a=eq.${memberA}&member_b=eq.${memberB}&status=eq.accepted`,
-        { method: "PATCH", body: { status: "blocked" }, prefer: "return=minimal" }
-      );
-      sendJson(response, 200, { blocked: true });
-      return;
-    }
-    const body = await readJsonBody(request, 4096);
-    const reasons = ["harassment", "underage", "fake_profile", "inappropriate_media", "other"];
-    if (!reasons.includes(body.reason)
-      || typeof body.details !== "string" || body.details.length > 1000) {
-      throw new HttpError(400, "Choose a report reason and optional details up to 1,000 characters.");
-    }
-    await supabaseRequest(config, "connect_reports", {
-      method: "POST",
-      body: {
-        reporter_id: account.member.user_id,
-        reported_id: otherId,
-        reason: body.reason,
-        details: body.details.trim()
-      },
-      prefer: "return=minimal"
-    });
-    sendJson(response, 201, { reported: true });
-    return;
-  }
-
   throw new HttpError(404, "Ladies Connect endpoint not found.");
 }
 
-async function handleConnectAdminApi(pathname, request, response, config, requestUrl) {
+async function handleConnectAdminApi(pathname, request, response, config) {
+  const allowedAdminPath = pathname === "/api/admin/connect/interests"
+    || /^\/api\/admin\/connect\/interests\/[0-9a-f-]{36}$/i.test(pathname)
+    || pathname === "/api/admin/connect/signup-codes";
+  if (!allowedAdminPath) throw new HttpError(404, "Ladies Connect admin endpoint not found.");
+
+  if (pathname === "/api/admin/connect/signup-codes" && request.method === "POST") {
+    const code = crypto.randomBytes(24).toString("base64url");
+    const codeHash = crypto.createHash("sha256").update(code).digest("hex");
+    await supabaseRequest(config, "connect_signup_codes", {
+      method: "POST",
+      body: { code_hash: codeHash },
+      prefer: "return=minimal"
+    });
+    sendJson(response, 201, { code });
+    return true;
+  }
+
   if (pathname === "/api/admin/connect/community" && request.method === "GET") {
     const [posts, comments, reports] = await Promise.all([
       supabaseRequest(
@@ -1582,28 +1473,6 @@ async function handleConnectAdminApi(pathname, request, response, config, reques
       }
     );
     if (!updated || !updated.length) throw new HttpError(404, "Community content was not found.");
-    sendJson(response, 200, { updated: true });
-    return true;
-  }
-
-  if (pathname === "/api/admin/connect/settings" && request.method === "GET") {
-    const settings = await supabaseRequest(
-      config,
-      "connect_site_settings?id=eq.1&select=admin_whatsapp_number,updated_at&limit=1"
-    );
-    sendJson(response, 200, settings && settings[0] ? settings[0] : { admin_whatsapp_number: "" });
-    return true;
-  }
-
-  if (pathname === "/api/admin/connect/settings" && request.method === "PATCH") {
-    const body = await readJsonBody(request, 4096);
-    const number = normalizeAdminWhatsappNumber(body.admin_whatsapp_number);
-    const updated = await supabaseRequest(config, "connect_site_settings?id=eq.1&select=id", {
-      method: "PATCH",
-      body: { admin_whatsapp_number: number, updated_at: new Date().toISOString() },
-      prefer: "return=representation"
-    });
-    if (!updated || !updated.length) throw new HttpError(404, "Ladies Connect settings were not found.");
     sendJson(response, 200, { updated: true });
     return true;
   }
@@ -2408,7 +2277,7 @@ async function handleAdminApi(request, response, requestUrl) {
   if (!config.configured) throw new HttpError(503, "Admin service is not configured in Railway.");
 
   if (pathname.startsWith("/api/admin/connect/")) {
-    const handled = await handleConnectAdminApi(pathname, request, response, config, requestUrl);
+    const handled = await handleConnectAdminApi(pathname, request, response, config);
     if (handled) return;
   }
 

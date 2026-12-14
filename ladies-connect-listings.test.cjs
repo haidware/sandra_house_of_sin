@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const { test } = require("node:test");
 const { createServer } = require("./server");
 
@@ -41,9 +42,10 @@ async function withServer(mockSupabase, run) {
   }
 }
 
-test("Ladies Connect requires an age confirmation and only returns approved, public profile data", async () => {
+test("Ladies Connect returns consented public profiles and redirects Message to WhatsApp", async () => {
   const supabaseCalls = [];
   let publicSelect = "";
+  let hasWhatsapp = true;
   await withServer(async (url, options) => {
     supabaseCalls.push(url.pathname);
     if (url.pathname.endsWith("/connect_members")) {
@@ -69,6 +71,9 @@ test("Ladies Connect requires an age confirmation and only returns approved, pub
     }
     if (url.pathname.endsWith("/connect_profile_interests")) {
       return Response.json([{ user_id: listingId, connect_interests: { name: "Roleplay", is_active: true } }]);
+    }
+    if (url.pathname.endsWith("/connect_contact_preferences")) {
+      return Response.json(hasWhatsapp ? [{ user_id: listingId, whatsapp_number: "2348012345678" }] : []);
     }
     if (url.pathname.endsWith("/connect_interests")) {
       return Response.json([{ id: interestId, name: "Roleplay", sort_order: 10 }]);
@@ -105,6 +110,7 @@ test("Ladies Connect requires an age confirmation and only returns approved, pub
     assert.deepEqual(Object.keys(result.profiles[0]).sort(), [
       "adventure_story",
       "alias",
+      "can_message",
       "id",
       "is_featured",
       "kinks",
@@ -113,80 +119,43 @@ test("Ladies Connect requires an age confirmation and only returns approved, pub
     for (const hiddenField of ["age", "location", "display_name", "biography", "real_name", "whatsapp_number"]) {
       assert.equal(Object.hasOwn(result.profiles[0], hiddenField), false);
     }
+    assert.equal(result.profiles[0].can_message, true);
     assert.equal(publicSelect.includes("age"), false);
     assert.equal(publicSelect.includes("location"), false);
     assert.deepEqual(result.kinks, [{ id: interestId, name: "Roleplay", sort_order: 10 }]);
     assert.equal(Object.hasOwn(result, "admin_whatsapp_url"), false);
+
+    const message = await fetch(`${origin}/api/connect/profiles/${listingId}/message`, {
+      headers: { Cookie: cookie },
+      redirect: "manual"
+    });
+    assert.equal(message.status, 302);
+    const whatsappUrl = new URL(message.headers.get("location"));
+    assert.equal(whatsappUrl.href.startsWith("https://wa.me/2348012345678?"), true);
+    assert.match(whatsappUrl.searchParams.get("text"), /Sandra's House of Sin/);
+
+    hasWhatsapp = false;
+    const profileWithoutWhatsapp = await fetch(`${origin}/api/connect/profiles`, { headers: { Cookie: cookie } });
+    assert.equal((await profileWithoutWhatsapp.json()).profiles[0].can_message, false);
+    const unavailableMessage = await fetch(`${origin}/api/connect/profiles/${listingId}/message`, {
+      headers: { Cookie: cookie },
+      redirect: "manual"
+    });
+    assert.equal(unavailableMessage.status, 404);
   });
 });
 
-test("admin must attest that profile media is non-identifying before approval", async () => {
-  let savedMediaUpdate;
-  await withServer(async (url, options) => {
-    if (url.pathname.endsWith("/connect_listing_media") && options.method === "PATCH") {
-      savedMediaUpdate = JSON.parse(options.body);
-      return Response.json([{ id: "media-id" }]);
-    }
-    throw new Error(`Unexpected Supabase request: ${url.pathname} ${options.method || "GET"}`);
-  }, async (origin) => {
-    const login = await fetch(`${origin}/api/admin/login`, {
-      method: "POST",
-      headers: { Origin: origin, "Content-Type": "application/json" },
-      body: JSON.stringify({ username: "admin", password: "a-long-test-password-123" })
-    });
-    assert.equal(login.status, 200);
-    const cookie = login.headers.get("set-cookie").split(";")[0];
-    const url = `${origin}/api/admin/connect/listing-media/${interestId}`;
-    const headers = { Origin: origin, Cookie: cookie, "Content-Type": "application/json" };
-
-    const missingAttestation = await fetch(url, {
-      method: "PATCH",
-      headers,
-      body: JSON.stringify({ moderation_status: "approved" })
-    });
-    assert.equal(missingAttestation.status, 400);
-    assert.equal(savedMediaUpdate, undefined);
-
-    const approval = await fetch(url, {
-      method: "PATCH",
-      headers,
-      body: JSON.stringify({
-        moderation_status: "approved",
-        identity_safe_confirmed: true
-      })
-    });
-    assert.equal(approval.status, 200);
-    assert.equal(savedMediaUpdate.moderation_status, "approved");
-  });
-});
-
-test("Ladies Connect admin profiles must be drafts until an approved photo exists", async () => {
-  let listingInsert;
-  let listingUpdate;
-  let hasApprovedPhoto = false;
+test("admin generates single-use signup codes and cannot access member moderation", async () => {
+  let insertedCodeHash;
   let supabaseCalls = 0;
   await withServer(async (url, options) => {
     supabaseCalls += 1;
-    if (url.pathname.endsWith("/connect_listings") && options.method === "POST") {
-      listingInsert = JSON.parse(options.body);
-      return Response.json([{ id: listingId }]);
-    }
-    if (url.pathname.endsWith("/connect_listing_interests") && options.method === "DELETE") {
-      return Response.json([]);
-    }
-    if (url.pathname.endsWith("/connect_listing_media")) {
-      return Response.json(hasApprovedPhoto ? [{ id: "approved-photo" }] : []);
-    }
-    if (url.pathname.endsWith("/connect_listings") && options.method === "PATCH") {
-      listingUpdate = JSON.parse(options.body);
-      return Response.json([{ id: listingId }]);
+    if (url.pathname.endsWith("/connect_signup_codes") && options.method === "POST") {
+      insertedCodeHash = JSON.parse(options.body).code_hash;
+      return Response.json(null);
     }
     throw new Error(`Unexpected Supabase request: ${url.pathname} ${options.method || "GET"}`);
   }, async (origin) => {
-    const unauthorized = await fetch(`${origin}/api/admin/connect/listings`);
-    assert.equal(unauthorized.status, 401);
-    assert.equal(supabaseCalls, 0);
-
     const login = await fetch(`${origin}/api/admin/login`, {
       method: "POST",
       headers: { Origin: origin, "Content-Type": "application/json" },
@@ -195,46 +164,18 @@ test("Ladies Connect admin profiles must be drafts until an approved photo exist
     assert.equal(login.status, 200);
     const cookie = login.headers.get("set-cookie").split(";")[0];
     const headers = { Origin: origin, Cookie: cookie, "Content-Type": "application/json" };
-    const profile = {
-      display_name: "Mira",
-      age: 25,
-      location: "Lagos",
-      biography: "",
-      adult_verified: true,
-      consent_confirmed: true,
-      is_published: true,
-      is_featured: false,
-      interest_ids: []
-    };
-
-    const prematureCreate = await fetch(`${origin}/api/admin/connect/listings`, {
+    const generated = await fetch(`${origin}/api/admin/connect/signup-codes`, {
       method: "POST",
       headers,
-      body: JSON.stringify(profile)
+      body: JSON.stringify({})
     });
-    assert.equal(prematureCreate.status, 409);
-    assert.equal(supabaseCalls, 0);
+    assert.equal(generated.status, 201);
+    const { code } = await generated.json();
+    assert.match(code, /^[A-Za-z0-9_-]{32}$/);
+    assert.equal(insertedCodeHash, crypto.createHash("sha256").update(code).digest("hex"));
 
-    const createDraft = await fetch(`${origin}/api/admin/connect/listings`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ ...profile, is_published: false })
-    });
-    assert.equal(createDraft.status, 201);
-    assert.equal(listingInsert.is_published, false);
-
-    const publish = (hasPhoto) => fetch(`${origin}/api/admin/connect/listings/${listingId}`, {
-      method: "PATCH",
-      headers,
-      body: JSON.stringify({ ...profile, is_published: true })
-    });
-    const missingPhoto = await publish(false);
-    assert.equal(missingPhoto.status, 409);
-    assert.equal(listingUpdate, undefined);
-
-    hasApprovedPhoto = true;
-    const approved = await publish(true);
-    assert.equal(approved.status, 200);
-    assert.equal(listingUpdate.is_published, true);
+    const forbiddenModeration = await fetch(`${origin}/api/admin/connect/members`, { headers });
+    assert.equal(forbiddenModeration.status, 404);
+    assert.equal(supabaseCalls, 1);
   });
 });

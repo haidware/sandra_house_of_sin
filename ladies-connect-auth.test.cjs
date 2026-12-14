@@ -1,8 +1,11 @@
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const { test } = require("node:test");
 const { createServer } = require("./server");
 
 const userId = "649b3446-d1e2-4467-90de-05553c0a184f";
+const inviteCode = "A".repeat(32);
+const inviteCodeHash = crypto.createHash("sha256").update(inviteCode).digest("hex");
 
 test("Ladies Connect signup enforces age confirmation and keeps auth tokens in HttpOnly cookies", async () => {
   const realFetch = global.fetch;
@@ -23,7 +26,9 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
   });
   let signupPayload;
   let authRequests = 0;
+  let inviteCodeUsed = false;
   let savedProfile;
+  let savedContact;
   global.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.hostname === "127.0.0.1") return realFetch(input, options);
@@ -32,12 +37,18 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       authRequests += 1;
       assert.equal(options.headers.apikey, "anon-key-for-connect-test");
       signupPayload = JSON.parse(options.body);
+      inviteCodeUsed = true;
       return Response.json({
         access_token: "member-access-token",
         refresh_token: "member-refresh-token",
         expires_in: 3600,
         user: { id: userId, email: signupPayload.email }
       });
+    }
+    if (url.pathname.endsWith("/connect_signup_codes")) {
+      return Response.json(!inviteCodeUsed && url.searchParams.get("code_hash") === `eq.${inviteCodeHash}`
+        ? [{ code_hash: inviteCodeHash }]
+        : []);
     }
     if (url.pathname === "/auth/v1/user") {
       assert.equal(options.headers.Authorization, "Bearer member-access-token");
@@ -47,7 +58,7 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       return Response.json([{
         user_id: userId,
         member_type: "lady",
-        status: "pending",
+        status: "approved",
         age_verified: true,
         created_at: "2026-01-01T00:00:00Z"
       }]);
@@ -68,6 +79,10 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       }]);
     }
     if (url.pathname.endsWith("/connect_profile_interests")) return Response.json([]);
+    if (url.pathname.endsWith("/connect_contact_preferences")) {
+      if (options.method === "POST") savedContact = JSON.parse(options.body);
+      return Response.json([]);
+    }
     throw new Error(`Unexpected Supabase request: ${url.pathname}`);
   };
   const server = createServer();
@@ -79,6 +94,7 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       password: "a-long-test-password",
       alias: "Hidden Orchid",
       member_type: "lady",
+      invite_code: inviteCode,
       date_of_birth: "1990-01-01",
       adult_confirmed: true
     };
@@ -98,6 +114,14 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
     });
     assert.equal(ageConfirmation.status, 200);
     const ageCookie = ageConfirmation.headers.get("set-cookie").split(";")[0];
+
+    const invalidCode = await fetch(`${origin}/api/connect/auth/signup`, {
+      method: "POST",
+      headers: { Origin: origin, Cookie: ageCookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...signupBody, invite_code: "B".repeat(32) })
+    });
+    assert.equal(invalidCode.status, 400);
+    assert.equal(authRequests, 0);
 
     const underage = await fetch(`${origin}/api/connect/auth/signup`, {
       method: "POST",
@@ -122,8 +146,16 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       connect_member_type: "lady",
       connect_date_of_birth: "1990-01-01",
       connect_display_name: "Hidden Orchid",
-      connect_adult_confirmed: true
+      connect_adult_confirmed: true,
+      connect_signup_code_hash: inviteCodeHash
     });
+    const reusedCode = await fetch(`${origin}/api/connect/auth/signup`, {
+      method: "POST",
+      headers: { Origin: origin, Cookie: ageCookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...signupBody, email: "second@example.test" })
+    });
+    assert.equal(reusedCode.status, 400);
+    assert.equal(authRequests, 1);
     const sessionCookies = signup.headers.get("set-cookie");
     assert.match(sessionCookies, /connect_access=.*HttpOnly/);
     assert.match(sessionCookies, /connect_refresh=.*HttpOnly/);
@@ -141,7 +173,7 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
     assert.equal(sessionBody.authenticated, true);
     assert.equal(sessionBody.email_confirmed, true);
     assert.equal(sessionBody.member.member_type, "lady");
-    assert.equal(sessionBody.member.status, "pending");
+    assert.equal(sessionBody.member.status, "approved");
     assert.equal(sessionBody.member.profile.display_name, "Hidden Orchid");
     assert.equal(JSON.stringify(sessionBody).includes("private@example.test"), false);
     assert.equal(JSON.stringify(sessionBody).includes("1990-01-01"), false);
@@ -158,21 +190,46 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
         adventure_story: "A story written by its owner.",
         consent_confirmed: true,
         is_visible: true,
+        whatsapp_number: "+234 801 234 5678",
         kink_ids: []
       })
     });
     const updatedProfile = await profileUpdate.json();
     assert.equal(profileUpdate.status, 200, JSON.stringify(updatedProfile));
-    assert.equal(updatedProfile.moderation_status, "pending");
+    assert.deepEqual(updatedProfile, { updated: true });
     assert.deepEqual(savedProfile, {
       display_name: "New Orchid",
       location: "",
       biography: "A story written by its owner.",
-      moderation_status: "pending",
+      moderation_status: "approved",
       is_visible: true,
       consent_confirmed: true,
       is_featured: false
     });
+    assert.deepEqual(savedContact, {
+      user_id: userId,
+      whatsapp_enabled: true,
+      whatsapp_number: "2348012345678"
+    });
+
+    const invalidWhatsapp = await fetch(`${origin}/api/connect/me/profile`, {
+      method: "PATCH",
+      headers: {
+        Origin: origin,
+        Cookie: `${ageCookie}; ${sessionCookie}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        alias: "Another Orchid",
+        adventure_story: "",
+        consent_confirmed: true,
+        is_visible: true,
+        whatsapp_number: "not-a-number",
+        kink_ids: []
+      })
+    });
+    assert.equal(invalidWhatsapp.status, 400);
+    assert.equal(savedProfile.display_name, "New Orchid");
   } finally {
     global.fetch = realFetch;
     for (const [name, value] of Object.entries(savedEnv)) {

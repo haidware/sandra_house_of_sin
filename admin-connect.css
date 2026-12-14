@@ -45,6 +45,9 @@
 .connect-admin-media button { justify-self: start; }
 .connect-admin-media button:disabled { opacity: .45; cursor: not-allowed; }
 .connect-admin-empty { padding: 16px; border: 1px dashed rgba(255,255,255,.17); color: rgba(255,255,255,.55); font-size: 12px; text-align: center; }
+.connect-admin-code-result { display: grid; justify-items: start; gap: 10px; margin-top: 16px; color: rgba(255,255,255,.68); font-size: 12px; }
+.connect-admin-code-result p { margin: 0; }
+.connect-admin-code-result code { max-width: 100%; padding: 12px; overflow-wrap: anywhere; color: #f4f1e8; background: #0c0d10; font-size: 16px; letter-spacing: .08em; }
 @media (max-width: 780px) {
   .ladies-admin-heading { align-items: start; flex-direction: column; }
   .ladies-admin-grid { grid-template-columns: 1fr; }

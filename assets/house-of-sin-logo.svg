@@ -9,7 +9,7 @@
   </defs>
   <path d="M24 78 98 18l74 60v76H24z" fill="#090808" stroke="#b20e26" stroke-width="8"/>
   <path d="M59 154V96h78v58M83 154v-35h30v35" fill="none" stroke="url(#gold)" stroke-width="7"/>
-  <text x="202" y="91" fill="url(#gold)" font-family="Georgia, 'Times New Roman', serif" font-size="78" font-weight="700" letter-spacing="2">HOUSE OF SIN</text>
-  <path d="M202 111h530" stroke="#b20e26" stroke-width="4"/>
-  <text x="204" y="148" fill="#e9d8a8" font-family="Arial, sans-serif" font-size="17" font-weight="600" letter-spacing="2">PRIVATE NIGHTS. UNFORGETTABLE EXPERIENCES.</text>
+  <text x="184" y="91" fill="url(#gold)" font-family="Georgia, 'Times New Roman', serif" font-size="66" font-weight="700" letter-spacing=".5">HOUSE OF SIN</text>
+  <path d="M184 111h548" stroke="#b20e26" stroke-width="4"/>
+  <text x="186" y="148" fill="#e9d8a8" font-family="Arial, sans-serif" font-size="17" font-weight="600" letter-spacing="2">PRIVATE NIGHTS. UNFORGETTABLE EXPERIENCES.</text>
 </svg>

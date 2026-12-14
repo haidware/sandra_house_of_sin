@@ -10,10 +10,18 @@
   const communityFeed = document.querySelector("#connect-community-feed");
   const refreshButton = document.querySelector("#connect-refresh");
   const profileDetail = document.querySelector("#connect-profile-detail");
+  const profileCoverMedia = document.querySelector("#connect-profile-cover-media");
+  const profileAvatar = document.querySelector("#connect-profile-avatar");
   const profileDetailName = document.querySelector("#connect-profile-detail-name");
   const profileDetailLocation = document.querySelector("#connect-profile-detail-location");
+  const profileStoryPreview = document.querySelector("#connect-profile-story-preview");
   const profileDetailKinks = document.querySelector("#connect-profile-detail-kinks");
   const profileDetailStory = document.querySelector("#connect-profile-detail-story");
+  const profileGallery = document.querySelector("#connect-profile-gallery");
+  const profileTabs = document.querySelector("#connect-profile-tabs");
+  const profileMediaDialog = document.querySelector("#connect-profile-media-dialog");
+  const profileMediaClose = document.querySelector("#connect-profile-media-close");
+  const profileMediaPosition = document.querySelector("#connect-profile-media-position");
   const profileCarousel = document.querySelector("#connect-profile-carousel-track");
   const profileCarouselCount = document.querySelector("#connect-profile-carousel-count");
   const profileCarouselPrevious = document.querySelector("#connect-profile-previous");
@@ -49,6 +57,7 @@
     posts: [],
     activeProfile: null,
     profileNavigationPushed: false,
+    profileMedia: [],
     profileSlideCount: 0,
     messageProfile: null
   };
@@ -88,6 +97,33 @@
   function showNotice(target, message, type = "") {
     target.textContent = message;
     target.className = `connect-notice${type ? ` is-${type}` : ""}`;
+  }
+
+  function createVideoPlayer(src, label, {
+    preload = "metadata",
+    controls = true,
+    muted = false,
+    autoplay = false,
+    loop = false
+  } = {}) {
+    const video = document.createElement("video");
+    video.src = src;
+    video.controls = controls;
+    video.preload = preload;
+    video.muted = muted;
+    video.autoplay = autoplay;
+    video.loop = loop;
+    video.playsInline = true;
+    video.setAttribute("aria-label", label);
+    video.addEventListener("error", () => {
+      if (!video.isConnected) return;
+      video.replaceWith(element(
+        "p",
+        "connect-video-error",
+        "Video playback failed. Refresh the page; if it continues, upload an MP4 (H.264) or WebM video."
+      ));
+    });
+    return video;
   }
 
   async function request(url, options = {}) {
@@ -155,11 +191,15 @@
     const card = element("article", "connect-profile-card");
     const media = element("div", "connect-profile-media");
     if (profile.thumbnail_url) {
-      const image = document.createElement("img");
-      image.src = profile.thumbnail_url;
-      image.alt = `Profile photo for ${profile.alias}`;
-      image.loading = "lazy";
-      media.append(image);
+      if (profile.thumbnail_media_type === "intro_video") {
+        media.append(createVideoPlayer(profile.thumbnail_url, `Profile video for ${profile.alias}`, { preload: "none" }));
+      } else {
+        const image = document.createElement("img");
+        image.src = profile.thumbnail_url;
+        image.alt = `Profile photo for ${profile.alias}`;
+        image.loading = "lazy";
+        media.append(image);
+      }
     } else {
       media.append(element("span", "connect-profile-placeholder", "Profile photo coming soon"));
     }
@@ -324,17 +364,14 @@
     for (const item of items) {
       const card = element("article", "connect-member-media-card");
       card.append(element("p", "", item.media_type === "photo" ? "Photo" : "Introduction video"));
-      const preview = item.media_type === "photo"
-        ? document.createElement("img")
-        : document.createElement("video");
-      preview.src = item.signed_url;
-      if (preview instanceof HTMLVideoElement) {
-        preview.controls = true;
-        preview.playsInline = true;
-      } else {
+      if (item.media_type === "photo") {
+        const preview = document.createElement("img");
+        preview.src = item.signed_url;
         preview.alt = "Your profile photo";
+        card.append(preview);
+      } else {
+        card.append(createVideoPlayer(item.signed_url, "Your introduction video"));
       }
-      card.append(preview);
       const remove = element("button", "connect-text-button", "Remove");
       remove.type = "button";
       remove.addEventListener("click", async () => {
@@ -397,6 +434,12 @@
     content.hidden = false;
     await Promise.all([loadProfiles(), loadAccount()]);
     await syncProfileRoute();
+    if (window.location.hash === "#discover" && !state.activeProfile) {
+      requestAnimationFrame(() => document.querySelector("#discover").scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      }));
+    }
   }
 
   async function preparePrivatePhoto(file) {
@@ -464,6 +507,7 @@
     const count = state.profileSlideCount;
     if (!count) {
       profileCarouselCount.textContent = "0 / 0";
+      profileMediaPosition.textContent = "Spotlight";
       profileCarouselPrevious.disabled = true;
       profileCarouselNext.disabled = true;
       return;
@@ -471,21 +515,45 @@
     const width = profileCarousel.clientWidth;
     const index = width ? Math.min(count - 1, Math.round(profileCarousel.scrollLeft / width)) : 0;
     profileCarouselCount.textContent = `${index + 1} / ${count}`;
+    profileMediaPosition.textContent = `Spotlight · ${index + 1} of ${count}`;
     profileCarouselPrevious.disabled = index === 0;
     profileCarouselNext.disabled = index === count - 1;
   }
 
+  function renderProfileCover(items, profile) {
+    profileCoverMedia.replaceChildren();
+    profileAvatar.replaceChildren();
+    const cover = items.find((item) => item.media_type === "photo") || items[0];
+    if (!cover) {
+      profileCoverMedia.append(element("p", "connect-profile-cover-empty", "No profile media yet"));
+      profileAvatar.append(element("span", "connect-profile-avatar-initial", profile.alias.slice(0, 1).toUpperCase()));
+      return;
+    }
+    if (cover.media_type === "photo") {
+      const image = document.createElement("img");
+      image.src = cover.signed_url;
+      image.alt = "";
+      profileCoverMedia.append(image);
+      profileAvatar.append(image.cloneNode());
+    } else {
+      profileCoverMedia.append(createVideoPlayer(
+        cover.signed_url,
+        `Cover video for ${profile.alias}`,
+        { controls: false, muted: true, autoplay: true, loop: true }
+      ));
+      profileAvatar.append(element("span", "connect-profile-avatar-initial", profile.alias.slice(0, 1).toUpperCase()));
+    }
+  }
+
   function renderProfileCarousel(items, profile) {
     profileCarousel.replaceChildren();
-    const media = items.filter((item) => item && item.signed_url
-      && ["photo", "intro_video"].includes(item.media_type));
-    state.profileSlideCount = media.length;
-    if (!media.length) {
+    state.profileSlideCount = items.length;
+    if (!items.length) {
       profileCarousel.append(element("p", "connect-profile-carousel-empty", "No profile photos or videos are available yet."));
       updateProfileCarousel();
       return;
     }
-    for (const item of media) {
+    for (const item of items) {
       const slide = element("div", "connect-profile-carousel-slide");
       if (item.media_type === "photo") {
         const image = document.createElement("img");
@@ -494,13 +562,7 @@
         image.loading = "lazy";
         slide.append(image);
       } else {
-        const video = document.createElement("video");
-        video.src = item.signed_url;
-        video.controls = true;
-        video.preload = "metadata";
-        video.playsInline = true;
-        video.setAttribute("aria-label", `Profile video for ${profile.alias}`);
-        slide.append(video);
+        slide.append(createVideoPlayer(item.signed_url, `Profile video for ${profile.alias}`));
       }
       profileCarousel.append(slide);
     }
@@ -508,22 +570,73 @@
     updateProfileCarousel();
   }
 
+  function renderProfileGallery(items, profile) {
+    const media = items.filter((item) => item && item.signed_url
+      && ["photo", "intro_video"].includes(item.media_type));
+    state.profileMedia = media;
+    renderProfileCover(media, profile);
+    profileGallery.replaceChildren();
+    if (!media.length) {
+      profileGallery.append(element("p", "connect-empty", "No profile photos or videos are available yet."));
+    } else {
+      media.forEach((item, index) => {
+        const isVideo = item.media_type === "intro_video";
+        const tile = element("button", "connect-profile-gallery-item");
+        tile.type = "button";
+        tile.setAttribute("aria-label", `Open ${isVideo ? "video" : "photo"} ${index + 1} for ${profile.alias}`);
+        if (isVideo) {
+          tile.append(createVideoPlayer(item.signed_url, `Profile video ${index + 1} for ${profile.alias}`, {
+            controls: false,
+            muted: true,
+            preload: "metadata"
+          }));
+          tile.append(element("span", "connect-profile-gallery-play", "Play video"));
+        } else {
+          const image = document.createElement("img");
+          image.src = item.signed_url;
+          image.alt = `Profile photo ${index + 1} for ${profile.alias}`;
+          image.loading = "lazy";
+          tile.append(image);
+        }
+        tile.addEventListener("click", () => openProfileMediaViewer(index));
+        profileGallery.append(tile);
+      });
+    }
+    renderProfileCarousel(media, profile);
+  }
+
+  function openProfileMediaViewer(index) {
+    if (!state.profileMedia.length) return;
+    profileMediaDialog.showModal();
+    requestAnimationFrame(() => {
+      profileCarousel.scrollLeft = index * profileCarousel.clientWidth;
+      updateProfileCarousel();
+    });
+  }
+
   async function openProfileDetail(profile, { updateHistory = true } = {}) {
     state.activeProfile = profile;
     state.messageProfile = profile;
+    if (profileMediaDialog.open) profileMediaDialog.close();
+    profileTabs.querySelector('[data-profile-tab="spotlight"]').click();
     document.body.classList.add("has-connect-profile");
     profileDetail.hidden = false;
     profileDetailName.textContent = profile.alias;
     profileDetailLocation.textContent = profile.location || "Location not provided";
     profileDetailStory.textContent = profile.adventure_story || "No adventure story provided.";
+    profileStoryPreview.textContent = profile.adventure_story || "";
     profileDetailKinks.replaceChildren();
     if (profile.kinks.length) {
       for (const kink of profile.kinks) profileDetailKinks.append(element("span", "", kink));
     } else {
       profileDetailKinks.append(element("p", "connect-empty", "No kinks have been listed."));
     }
+    profileGallery.replaceChildren(element("p", "connect-empty", "Loading profile media…"));
+    profileCoverMedia.replaceChildren(element("p", "connect-profile-cover-empty", "Loading profile media…"));
+    profileAvatar.replaceChildren(element("span", "connect-profile-avatar-initial", profile.alias.slice(0, 1).toUpperCase()));
     showNotice(profileDetailNotice, "Loading profile photos and videos…");
     profileCarousel.replaceChildren(element("p", "connect-profile-carousel-empty", "Loading profile media…"));
+    state.profileMedia = [];
     state.profileSlideCount = 0;
     updateProfileCarousel();
     if (updateHistory) {
@@ -536,7 +649,7 @@
     try {
       const result = await request(`/api/connect/profiles/${encodeURIComponent(profile.id)}/media`);
       if (!state.activeProfile || state.activeProfile.id !== profile.id) return;
-      renderProfileCarousel(result.media || [], profile);
+      renderProfileGallery(result.media || [], profile);
       showNotice(profileDetailNotice, "");
     } catch (error) {
       if (!state.activeProfile || state.activeProfile.id !== profile.id) return;
@@ -550,6 +663,7 @@
     if (!profileId) {
       state.activeProfile = null;
       state.profileNavigationPushed = false;
+      if (profileMediaDialog.open) profileMediaDialog.close();
       document.body.classList.remove("has-connect-profile");
       profileDetail.hidden = true;
       return;
@@ -558,13 +672,20 @@
     const profile = state.profiles.find((item) => item.id === profileId);
     if (!profile) {
       state.activeProfile = null;
+      if (profileMediaDialog.open) profileMediaDialog.close();
+      profileTabs.querySelector('[data-profile-tab="spotlight"]').click();
       document.body.classList.add("has-connect-profile");
       profileDetail.hidden = false;
       profileDetailName.textContent = "Profile unavailable";
       profileDetailLocation.textContent = "";
+      profileStoryPreview.textContent = "";
       profileDetailStory.textContent = "";
       profileDetailKinks.replaceChildren();
+      profileCoverMedia.replaceChildren(element("p", "connect-profile-cover-empty", "This profile is not available."));
+      profileAvatar.replaceChildren();
+      profileGallery.replaceChildren();
       profileCarousel.replaceChildren(element("p", "connect-profile-carousel-empty", "This profile is not available."));
+      state.profileMedia = [];
       state.profileSlideCount = 0;
       updateProfileCarousel();
       showNotice(profileDetailNotice, "This profile is not available or is no longer public.", "error");
@@ -777,12 +898,43 @@
   filters.elements.kink.addEventListener("change", renderProfiles);
   refreshButton.addEventListener("click", () => loadProfiles());
   document.querySelector("#connect-refresh-community").addEventListener("click", () => loadPosts());
+  profileTabs.addEventListener("click", (event) => {
+    const tab = event.target.closest("[data-profile-tab]");
+    if (!tab) return;
+    for (const button of profileTabs.querySelectorAll('[role="tab"]')) {
+      const selected = button === tab;
+      button.classList.toggle("is-active", selected);
+      button.tabIndex = selected ? 0 : -1;
+      button.setAttribute("aria-selected", String(selected));
+    }
+    for (const panel of profileDetail.querySelectorAll("[data-profile-panel]")) {
+      panel.hidden = panel.dataset.profilePanel !== tab.dataset.profileTab;
+    }
+  });
+  profileTabs.addEventListener("keydown", (event) => {
+    const tabs = Array.from(profileTabs.querySelectorAll('[role="tab"]'));
+    const currentIndex = tabs.indexOf(event.target);
+    if (currentIndex < 0) return;
+    let nextIndex;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabs.length;
+    else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabs.length - 1;
+    else return;
+    event.preventDefault();
+    tabs[nextIndex].focus();
+    tabs[nextIndex].click();
+  });
   profileCarousel.addEventListener("scroll", updateProfileCarousel, { passive: true });
   profileCarouselPrevious.addEventListener("click", () => {
     profileCarousel.scrollBy({ left: -profileCarousel.clientWidth, behavior: "smooth" });
   });
   profileCarouselNext.addEventListener("click", () => {
     profileCarousel.scrollBy({ left: profileCarousel.clientWidth, behavior: "smooth" });
+  });
+  profileMediaClose.addEventListener("click", () => profileMediaDialog.close());
+  profileMediaDialog.addEventListener("click", (event) => {
+    if (event.target === profileMediaDialog) profileMediaDialog.close();
   });
   profileIntroButton.addEventListener("click", () => {
     if (state.activeProfile) openMessageDialog(state.activeProfile);

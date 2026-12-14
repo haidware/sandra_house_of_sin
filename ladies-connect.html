@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css?v=20261213">
-    <link rel="stylesheet" href="ladies-connect.css?v=20261214-paid-intros">
+    <link rel="stylesheet" href="ladies-connect.css?v=20261214-ladies-video">
   </head>
   <body class="connect-page">
     <header class="nav-wrap">
@@ -22,7 +22,7 @@
           <span></span><span></span>
         </button>
         <div class="nav-links">
-          <a href="ladies-connect.html">Meet the Ladies</a>
+          <a href="ladies-connect.html#discover">Meet the Ladies</a>
           <a href="ladies-connect.html#discover">Discover</a>
           <a href="ladies-connect.html?auth=signup">Join the Sisters</a>
           <a href="ladies-connect.html?auth=login">Log in</a>
@@ -162,7 +162,7 @@
                     <label>Non-identifying photos (WebP, up to 10 MB each)
                       <input id="connect-photo-upload" type="file" accept="image/webp" multiple>
                     </label>
-                    <label>Non-identifying video (MP4/WebM, remove audio and metadata first)
+                    <label>Non-identifying video (MP4 with H.264 or WebM; remove audio and metadata first)
                       <input id="connect-video-upload" type="file" accept="video/mp4,video/webm">
                     </label>
                     <label class="connect-auth-check">
@@ -210,36 +210,58 @@
         </section>
 
         <section class="connect-profile-detail" id="connect-profile-detail" hidden>
-          <div class="connect-container">
+          <section class="connect-profile-cover">
+            <div class="connect-profile-cover-media" id="connect-profile-cover-media"></div>
+            <div class="connect-profile-cover-shade"></div>
             <button class="button button-outline connect-profile-back" id="connect-profile-back" type="button">← Back to profiles</button>
-            <div class="connect-profile-detail-layout">
-              <section class="connect-profile-carousel" aria-label="Profile photos and videos">
-                <div class="connect-profile-carousel-track" id="connect-profile-carousel-track" role="region" aria-label="Swipe through profile media"></div>
-                <div class="connect-profile-carousel-controls">
-                  <button class="button button-outline" id="connect-profile-previous" type="button" aria-label="Previous media">←</button>
-                  <span id="connect-profile-carousel-count" aria-live="polite">0 / 0</span>
-                  <button class="button button-outline" id="connect-profile-next" type="button" aria-label="Next media">→</button>
-                </div>
-              </section>
-              <section class="connect-profile-detail-copy" aria-labelledby="connect-profile-detail-name">
-                <p class="connect-kicker">HOUSE OF SIN · MEMBER PROFILE</p>
+            <div class="connect-profile-cover-identity">
+              <div class="connect-profile-avatar" id="connect-profile-avatar" aria-hidden="true"></div>
+              <div class="connect-profile-cover-name">
+                <p class="connect-kicker">HOUSE OF SIN MEMBER</p>
                 <h1 id="connect-profile-detail-name"></h1>
-                <p class="connect-profile-detail-location" id="connect-profile-detail-location"></p>
-                <div>
-                  <h2>Kinks</h2>
-                  <div class="connect-tags" id="connect-profile-detail-kinks"></div>
-                </div>
-                <div>
-                  <h2>Her adventure story</h2>
-                  <p class="connect-profile-detail-story" id="connect-profile-detail-story"></p>
-                </div>
-                <button class="button button-gold" id="connect-profile-request-intro" type="button">Request introduction · ₦5,000</button>
-                <p class="connect-private-note">After verified payment, WhatsApp opens a message to the admin, who connects you manually.</p>
-                <p class="connect-notice" id="connect-profile-notice" role="status" aria-live="polite"></p>
-              </section>
+              </div>
+              <button class="button button-gold" id="connect-profile-request-intro" type="button">Request introduction · ₦5,000</button>
             </div>
+          </section>
+          <div class="connect-container connect-profile-content">
+            <div class="connect-profile-location-row">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
+              <span id="connect-profile-detail-location"></span>
+            </div>
+            <p class="connect-profile-story-preview" id="connect-profile-story-preview"></p>
+            <p class="connect-private-note">After verified payment, WhatsApp opens a message to the admin, who connects you manually.</p>
+            <nav class="connect-profile-tabs" id="connect-profile-tabs" role="tablist" aria-label="Profile sections">
+              <button class="is-active" id="connect-profile-tab-spotlight" type="button" role="tab" tabindex="0" aria-selected="true" aria-controls="connect-profile-panel-spotlight" data-profile-tab="spotlight">Spotlight</button>
+              <button id="connect-profile-tab-story" type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="connect-profile-panel-story" data-profile-tab="story">Story</button>
+              <button id="connect-profile-tab-kinks" type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="connect-profile-panel-kinks" data-profile-tab="kinks">Kinks</button>
+            </nav>
+            <section class="connect-profile-panel" id="connect-profile-panel-spotlight" role="tabpanel" aria-labelledby="connect-profile-tab-spotlight" data-profile-panel="spotlight">
+              <div class="connect-profile-gallery" id="connect-profile-gallery"></div>
+            </section>
+            <section class="connect-profile-panel" id="connect-profile-panel-story" role="tabpanel" aria-labelledby="connect-profile-tab-story" data-profile-panel="story" hidden>
+              <p class="connect-profile-detail-story" id="connect-profile-detail-story"></p>
+            </section>
+            <section class="connect-profile-panel" id="connect-profile-panel-kinks" role="tabpanel" aria-labelledby="connect-profile-tab-kinks" data-profile-panel="kinks" hidden>
+              <div class="connect-tags" id="connect-profile-detail-kinks"></div>
+            </section>
+            <p class="connect-notice" id="connect-profile-notice" role="status" aria-live="polite"></p>
           </div>
         </section>
+
+        <dialog class="connect-profile-media-dialog" id="connect-profile-media-dialog" aria-label="Profile media viewer">
+          <div class="connect-profile-media-heading">
+            <span id="connect-profile-media-position" aria-live="polite">Spotlight</span>
+            <button class="button button-outline" id="connect-profile-media-close" type="button">Close</button>
+          </div>
+          <section class="connect-profile-carousel" aria-label="Swipe through profile media">
+            <div class="connect-profile-carousel-track" id="connect-profile-carousel-track" role="region" aria-label="Swipe through profile media"></div>
+            <div class="connect-profile-carousel-controls">
+              <button class="button button-outline" id="connect-profile-previous" type="button" aria-label="Previous media">←</button>
+              <span id="connect-profile-carousel-count" aria-live="polite">0 / 0</span>
+              <button class="button button-outline" id="connect-profile-next" type="button" aria-label="Next media">→</button>
+            </div>
+          </section>
+        </dialog>
 
         <section class="connect-account-section" id="community">
           <div class="connect-container">
@@ -279,11 +301,11 @@
       <div class="container footer-grid">
         <a class="brand footer-brand" href="index.html"><img class="brand-logo" src="assets/house-of-sin-logo.svg" alt="House of Sin"></a>
         <p>Private nights. Unforgettable experiences.</p>
-        <div class="footer-links"><a href="ladies-connect.html">Meet the Ladies</a><a href="events.html">Events</a><a href="mailto:hello@sandrashouseofsin.com">Contact</a></div>
+        <div class="footer-links"><a href="ladies-connect.html#discover">Meet the Ladies</a><a href="events.html">Events</a><a href="mailto:hello@sandrashouseofsin.com">Contact</a></div>
       </div>
     </footer>
 
     <script src="script.js?v=20261213"></script>
-    <script src="ladies-connect.js?v=20261214-paid-intros"></script>
+    <script src="ladies-connect.js?v=20261214-ladies-video"></script>
   </body>
 </html>

@@ -45,6 +45,7 @@ async function withServer(mockSupabase, run) {
 test("Ladies Connect publishes city and region and does not message profile WhatsApp numbers directly", async () => {
   const supabaseCalls = [];
   let publicSelect = "";
+  let mediaType = "photo";
   await withServer(async (url, options) => {
     supabaseCalls.push(url.pathname);
     if (url.pathname.endsWith("/connect_members")) {
@@ -65,8 +66,8 @@ test("Ladies Connect publishes city and region and does not message profile What
       return Response.json([{
         id: "media-id",
         user_id: listingId,
-        media_type: "photo",
-        object_path: `${listingId}/photo.webp`
+        media_type: mediaType,
+        object_path: `${listingId}/profile.${mediaType === "photo" ? "webp" : "mp4"}`
       }]);
     }
     if (url.pathname.endsWith("/connect_profile_interests")) {
@@ -102,6 +103,7 @@ test("Ladies Connect publishes city and region and does not message profile What
     assert.equal(result.profiles.length, 1);
     assert.equal(result.profiles[0].alias, "Nova");
     assert.equal(result.profiles[0].location, "Lagos, Nigeria");
+    assert.equal(result.profiles[0].thumbnail_media_type, "photo");
     assert.equal(result.profiles[0].adventure_story, "A bold adventure story.");
     assert.deepEqual(result.profiles[0].kinks, ["Roleplay"]);
     assert.match(result.profiles[0].thumbnail_url, /temporary/);
@@ -113,6 +115,7 @@ test("Ladies Connect publishes city and region and does not message profile What
       "is_featured",
       "kinks",
       "location",
+      "thumbnail_media_type",
       "thumbnail_url"
     ]);
     for (const hiddenField of ["age", "display_name", "biography", "real_name", "whatsapp_number"]) {
@@ -123,6 +126,13 @@ test("Ladies Connect publishes city and region and does not message profile What
     assert.equal(publicSelect.includes("location"), true);
     assert.deepEqual(result.kinks, [{ id: interestId, name: "Roleplay", sort_order: 10 }]);
     assert.equal(Object.hasOwn(result, "admin_whatsapp_url"), false);
+
+    mediaType = "intro_video";
+    const videoResponse = await fetch(`${origin}/api/connect/profiles`, { headers: { Cookie: cookie } });
+    const videoProfiles = await videoResponse.json();
+    assert.equal(videoResponse.status, 200);
+    assert.equal(videoProfiles.profiles[0].thumbnail_media_type, "intro_video");
+    assert.match(videoProfiles.profiles[0].thumbnail_url, /temporary/);
 
     const directMessage = await fetch(`${origin}/api/connect/profiles/${listingId}/message`, {
       headers: { Cookie: cookie },

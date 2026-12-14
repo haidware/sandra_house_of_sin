@@ -867,7 +867,8 @@ async function loadPublicLadyProfiles(config) {
   }
   const publicProfiles = await Promise.all((profiles || []).map(async (profile) => {
     const items = mediaByUser.get(profile.user_id) || [];
-    const thumbnail = items.find((item) => item.media_type === "photo");
+    const thumbnail = items.find((item) => item.media_type === "photo")
+      || items.find((item) => item.media_type === "intro_video");
     return {
       id: profile.user_id,
       alias: profile.display_name,
@@ -876,6 +877,7 @@ async function loadPublicLadyProfiles(config) {
       kinks: kinksByUser.get(profile.user_id) || [],
       is_featured: profile.is_featured,
       can_message: true,
+      thumbnail_media_type: thumbnail ? thumbnail.media_type : "",
       thumbnail_url: thumbnail ? await signedConnectMediaUrl(config, thumbnail.object_path) : ""
     };
   }));

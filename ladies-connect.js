@@ -17,6 +17,12 @@
   const signupForm = document.querySelector("#connect-signup-form");
   const loginForm = document.querySelector("#connect-login-form");
   const authForms = document.querySelector("#connect-auth-forms");
+  const authMode = new URLSearchParams(window.location.search).get("auth");
+  const authTitle = document.querySelector("#connect-auth-title");
+  const authDescription = document.querySelector("#connect-auth-description");
+  const signupLink = document.querySelector("#connect-signup-link");
+  const loginLink = document.querySelector("#connect-login-link");
+  const ageContinue = document.querySelector("#connect-age-continue");
   const dashboard = document.querySelector("#connect-member-dashboard");
   const profileForm = document.querySelector("#connect-profile-form");
   const profileKinks = document.querySelector("#connect-profile-kinks");
@@ -27,6 +33,25 @@
     profiles: [],
     posts: []
   };
+
+  if (authMode === "signup" || authMode === "login") {
+    document.body.classList.add("connect-auth-page");
+    authForms.classList.add(`is-${authMode}`);
+    const signingUp = authMode === "signup";
+    authTitle.textContent = signingUp ? "Join the Sisters" : "Welcome back";
+    authDescription.textContent = signingUp
+      ? "Create your account to join the conversation. Ladies need a one-time signup code to create a profile."
+      : "Log in to comment, manage your profile or join the community conversation.";
+    document.title = `${signingUp ? "Join the Sisters" : "Log in"} | Sandra's House of Sin`;
+    if (signingUp) {
+      signupLink.setAttribute("aria-current", "page");
+      loginLink.removeAttribute("aria-current");
+    } else {
+      loginLink.setAttribute("aria-current", "page");
+      signupLink.removeAttribute("aria-current");
+    }
+    ageContinue.textContent = signingUp ? "Continue to Join the Sisters" : "Continue to Log in";
+  }
 
   function element(tag, className, text) {
     const node = document.createElement(tag);

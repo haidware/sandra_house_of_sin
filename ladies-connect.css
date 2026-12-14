@@ -122,6 +122,48 @@
 .connect-dialog-heading h2 { margin: 0; font-size: 36px; }
 .connect-dialog-media { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: 12px; margin-bottom: 20px; }
 .connect-dialog-media img, .connect-dialog-media video { width: 100%; max-height: 65vh; object-fit: contain; background: #050505; }
+.connect-auth-page #connect-content > :not(#join) { display: none !important; }
+.connect-auth-page .connect-age-gate { background: radial-gradient(ellipse at 70% 20%,rgba(150,0,18,.2),transparent 42%),#090909; }
+.connect-auth-page .connect-age-panel { border-color: rgba(207,24,44,.48); background: linear-gradient(145deg,#191416,#101010); }
+.connect-auth-page .connect-age-panel h1 em,
+.connect-auth-page .connect-section-heading h2 em { color: #d11b32; }
+.connect-auth-page .connect-age-form input,
+.connect-auth-page .connect-auth-check input { accent-color: #d11b32; }
+.connect-auth-page .connect-age-form .button,
+.connect-auth-page .connect-auth-card > button[type="submit"] {
+  border: 1px solid #c5122c;
+  background: #b20e26;
+  color: #fff;
+}
+.connect-auth-page .connect-age-form .button:hover,
+.connect-auth-page .connect-auth-card > button[type="submit"]:hover { background: #d11b32; }
+.connect-auth-page .connect-kicker { color: #e12a3e; }
+.connect-auth-page #join {
+  min-height: 100vh;
+  display: grid;
+  align-items: center;
+  padding: 120px 0 70px;
+  background: radial-gradient(ellipse at 50% 30%,rgba(123,0,17,.13),transparent 48%),#090909;
+}
+.connect-auth-page #join .connect-container { width: min(760px,calc(100% - 40px)); }
+.connect-auth-page .connect-section-heading { max-width: 660px; margin: 0 auto 25px; text-align: center; }
+.connect-auth-page .connect-section-heading h2 { font-size: clamp(48px,8vw,76px); }
+.connect-auth-page .connect-section-heading > p:last-child { color: rgba(255,255,255,.65); }
+.connect-auth-mode-switch { display: flex; justify-content: center; gap: 24px; margin-top: 24px; }
+.connect-auth-mode-switch a { padding: 10px 4px; border-bottom: 2px solid transparent; color: rgba(255,255,255,.62); font-size: 12px; font-weight: 700; }
+.connect-auth-mode-switch a:hover,
+.connect-auth-mode-switch a[aria-current="page"] { border-color: #d11b32; color: #fff; }
+.connect-auth-page .connect-auth-grid { grid-template-columns: minmax(0,560px); justify-content: center; }
+.connect-auth-grid.is-signup #connect-login-form,
+.connect-auth-grid.is-login #connect-signup-form { display: none; }
+.connect-auth-page .connect-auth-card { border-color: rgba(255,255,255,.13); background: #141414; }
+.connect-auth-page .connect-auth-card h3 { font-family: "Manrope",sans-serif; font-size: 20px; font-weight: 700; }
+.connect-auth-page .connect-auth-card input:not([type="checkbox"]),
+.connect-auth-page .connect-auth-card textarea,
+.connect-auth-page .connect-auth-card select { border-color: #3a3a3a; background: #292929; }
+.connect-auth-card-footer { margin: 0; color: rgba(255,255,255,.62); font-size: 12px; text-align: center; }
+.connect-auth-card-footer a { color: #f04a5c; font-weight: 700; }
+.connect-auth-card-footer a:hover { color: #ff7b88; }
 @media (max-width: 700px) {
   .connect-filters { grid-template-columns: 1fr; }
   .connect-hero { min-height: 520px; background-position: 58% center; }
@@ -130,6 +172,7 @@
   .connect-dashboard-heading, .connect-chat-heading { flex-wrap: wrap; }
   .connect-chat-form { grid-template-columns: 1fr; }
   .connect-chat-form .button { justify-self: end; }
+  .connect-auth-page #join { padding-top: 96px; }
 }
 @media (max-width: 440px) {
   .connect-container { width: min(100% - 28px,1120px); }

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#080707">
+    <meta name="description" content="Join adult community discussions from the HOS Sisters. Adults 18+ only.">
+    <title>Community | House of Sin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=20261213">
+    <link rel="stylesheet" href="ladies-connect.css?v=20261214-community-page">
+  </head>
+  <body class="connect-page community-page">
+    <header class="nav-wrap">
+      <nav class="nav" aria-label="Main navigation">
+        <a class="brand" href="index.html" aria-label="House of Sin home">
+          <img class="brand-logo" src="assets/house-of-sin-logo.svg" alt="House of Sin">
+        </a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-label="Open menu">
+          <span></span><span></span>
+        </button>
+        <div class="nav-links">
+          <a href="ladies-connect.html#discover">Meet with HOS Sisters</a>
+          <a href="community.html" aria-current="page">Community</a>
+          <a href="events.html">Events</a>
+          <a href="ladies-connect.html?auth=signup">Join the Sisters</a>
+          <a href="ladies-connect.html?auth=login">Log in</a>
+        </div>
+        <a class="profile-nav-link" href="ladies-connect.html?auth=login#join" aria-label="Log in or manage your profile" title="Profile">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="8" r="3.5"></circle>
+            <path d="M5 20c.7-3.5 3.2-5.3 7-5.3s6.3 1.8 7 5.3"></path>
+          </svg>
+        </a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="connect-age-gate" id="community-age-gate">
+        <div class="connect-age-panel">
+          <p class="connect-kicker">HOS SISTERS COMMUNITY</p>
+          <h1>Adults <em>only.</em></h1>
+          <p>This community is for adults aged 18 or older. Confirm your age to continue. Your confirmation lasts 12 hours on this browser.</p>
+          <form id="community-age-form" class="connect-age-form">
+            <label>
+              <input name="confirm" type="checkbox" required>
+              <span>I confirm that I am at least 18 years old.</span>
+            </label>
+            <button class="button button-gold" type="submit">Enter the Community</button>
+          </form>
+          <a class="connect-leave-link" href="index.html">I am under 18 · Leave this page</a>
+          <p class="connect-notice" id="community-age-notice" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="connect-account-section" id="community-content" hidden>
+        <div class="connect-container">
+          <div class="connect-section-heading">
+            <p class="connect-kicker">HOS SISTERS · MEMBER STORIES & DISCUSSION</p>
+            <h1>The <em>community.</em></h1>
+            <p>Browse member topics. Sign in and confirm your email to comment. HOS Sisters can start a topic from their profile page.</p>
+          </div>
+          <p class="connect-notice" id="connect-community-notice" role="status" aria-live="polite"></p>
+          <div class="connect-community-feed" id="connect-community-feed"></div>
+          <button class="button button-outline connect-refresh-button" id="connect-refresh-community" type="button">Refresh community</button>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container footer-grid">
+        <a class="brand footer-brand" href="index.html"><img class="brand-logo" src="assets/house-of-sin-logo.svg" alt="House of Sin"></a>
+        <p>Private nights. Unforgettable experiences.</p>
+        <div class="footer-links"><a href="ladies-connect.html#discover">Meet with HOS Sisters</a><a href="community.html">Community</a><a href="events.html">Events</a><a href="mailto:hello@sandrashouseofsin.com">Contact</a></div>
+      </div>
+    </footer>
+
+    <script src="script.js?v=20261213"></script>
+    <script src="community.js?v=20261214-community-page"></script>
+  </body>
+</html>

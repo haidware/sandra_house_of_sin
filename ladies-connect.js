@@ -4,10 +4,9 @@
   const content = document.querySelector("#connect-content");
   const notice = document.querySelector("#connect-notice");
   const accountNotice = document.querySelector("#connect-account-notice");
-  const communityNotice = document.querySelector("#connect-community-notice");
+  const feedNotice = document.querySelector("#connect-feed-notice");
   const filters = document.querySelector("#connect-filters");
   const profileGrid = document.querySelector("#connect-profile-grid");
-  const communityFeed = document.querySelector("#connect-community-feed");
   const refreshButton = document.querySelector("#connect-refresh");
   const profileDetail = document.querySelector("#connect-profile-detail");
   const profileCoverMedia = document.querySelector("#connect-profile-cover-media");
@@ -54,7 +53,6 @@
     account: null,
     kinks: [],
     profiles: [],
-    posts: [],
     activeProfile: null,
     profileNavigationPushed: false,
     profileMedia: [],
@@ -224,7 +222,7 @@
     viewProfile.type = "button";
     viewProfile.addEventListener("click", () => {
       openProfileDetail(profile).catch((error) => {
-        showNotice(communityNotice, `Could not open this profile: ${error.message}`, "error");
+        showNotice(profileDetailNotice, `Could not open this profile: ${error.message}`, "error");
       });
     });
     actions.append(viewProfile);
@@ -268,90 +266,9 @@
       }
       renderProfiles();
     } catch (error) {
-      showNotice(communityNotice, `Could not load profiles: ${error.message}`, "error");
+      showNotice(feedNotice, `Could not load profiles: ${error.message}`, "error");
     } finally {
       refreshButton.disabled = false;
-    }
-  }
-
-  function renderComments(post, container) {
-    container.replaceChildren();
-    for (const comment of post.comments || []) {
-      const row = element("article", "connect-comment");
-      const heading = element("div", "connect-comment-heading");
-      heading.append(element("strong", "", comment.author_alias));
-      heading.append(element("time", "", new Date(comment.created_at).toLocaleString()));
-      row.append(heading, element("p", "", comment.body));
-      container.append(row);
-    }
-    if (!post.comments || !post.comments.length) {
-      container.append(element("p", "connect-comment-empty", "No comments yet. Start the conversation."));
-    }
-  }
-
-  function renderPost(post) {
-    const card = element("article", "connect-post-card");
-    const heading = element("div", "connect-post-heading");
-    const author = element("div");
-    author.append(element("p", "connect-kicker", "COMMUNITY TOPIC"));
-    author.append(element("p", "connect-post-author", post.author_alias));
-    heading.append(author, element("time", "", new Date(post.created_at).toLocaleString()));
-    card.append(heading, element("h3", "", post.topic), element("p", "connect-post-body", post.body));
-    const comments = element("div", "connect-comments");
-    renderComments(post, comments);
-    card.append(comments);
-    if (state.account && state.account.email_confirmed && state.account.member.status === "approved") {
-      const form = element("form", "connect-comment-form");
-      const input = document.createElement("textarea");
-      input.name = "body";
-      input.rows = 2;
-      input.maxLength = 2500;
-      input.required = true;
-      input.placeholder = "Add a respectful comment";
-      const submit = element("button", "button button-gold", "Comment");
-      submit.type = "submit";
-      form.append(input, submit);
-      form.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        submit.disabled = true;
-        try {
-          const result = await request(`/api/connect/posts/${encodeURIComponent(post.id)}/comments`, {
-            method: "POST",
-            body: { body: input.value.trim() }
-          });
-          post.comments.push(result.comment);
-          renderComments(post, comments);
-          input.value = "";
-        } catch (error) {
-          showNotice(communityNotice, `Could not post your comment: ${error.message}`, "error");
-        } finally {
-          submit.disabled = false;
-        }
-      });
-      card.append(form);
-    } else if (!state.account) {
-      const signup = element("a", "connect-signup-prompt", "Register or sign in to comment");
-      signup.href = "#join";
-      card.append(signup);
-    } else {
-      card.append(element("p", "connect-private-note", "Confirm your email before commenting."));
-    }
-    return card;
-  }
-
-  async function loadPosts() {
-    communityFeed.replaceChildren(element("p", "connect-empty", "Loading community topics…"));
-    try {
-      const result = await request("/api/connect/posts");
-      state.posts = Array.isArray(result.posts) ? result.posts : [];
-      communityFeed.replaceChildren();
-      if (!state.posts.length) {
-        communityFeed.append(element("p", "connect-empty", "There are no community topics yet."));
-        return;
-      }
-      for (const post of state.posts) communityFeed.append(renderPost(post));
-    } catch (error) {
-      showNotice(communityNotice, `Could not load community topics: ${error.message}`, "error");
     }
   }
 
@@ -423,7 +340,6 @@
       const isLady = result.member.member_type === "lady";
       document.querySelector("#connect-lady-tools").hidden = !isLady;
       if (isLady) await loadMemberProfile();
-      await loadPosts();
     } catch (error) {
       showNotice(accountNotice, `Could not load your account: ${error.message}`, "error");
     }
@@ -711,17 +627,17 @@
     if (params.get("introduction") !== "complete") return;
     const reference = params.get("reference") || "";
     if (!reference) {
-      showNotice(communityNotice, "Paystack did not return a payment reference. If you were charged, contact the site admin.", "error");
+      showNotice(feedNotice, "Paystack did not return a payment reference. If you were charged, contact the site admin.", "error");
       return;
     }
-    showNotice(communityNotice, "Verifying your Paystack payment…");
+    showNotice(feedNotice, "Verifying your Paystack payment…");
     try {
       const result = await request("/api/connect/contact/verify", {
         method: "POST",
         body: { reference }
       });
       if (!result.verified) {
-        showNotice(communityNotice, "Payment is not confirmed yet. If you were charged, contact the site admin with your Paystack reference.", "error");
+        showNotice(feedNotice, "Payment is not confirmed yet. If you were charged, contact the site admin with your Paystack reference.", "error");
         return;
       }
       const whatsappUrl = new URL(result.whatsapp_url);
@@ -730,7 +646,7 @@
       }
       window.location.replace(whatsappUrl.href);
     } catch (error) {
-      showNotice(communityNotice, `Could not verify your introduction payment: ${error.message}`, "error");
+      showNotice(feedNotice, `Could not verify your introduction payment: ${error.message}`, "error");
     }
   }
 
@@ -833,8 +749,7 @@
         }
       });
       form.reset();
-      await loadPosts();
-      showNotice(accountNotice, "Topic published.", "success");
+      showNotice(accountNotice, "Topic published. It is now on the Community page.", "success");
     } catch (error) {
       showNotice(accountNotice, `Could not submit the topic: ${error.message}`, "error");
     } finally {
@@ -850,7 +765,6 @@
       dashboard.hidden = true;
       authForms.hidden = false;
       showNotice(accountNotice, "You have signed out.", "success");
-      await loadPosts();
     } catch (error) {
       showNotice(accountNotice, `Could not sign out: ${error.message}`, "error");
     }
@@ -897,7 +811,6 @@
   filters.elements.location.addEventListener("input", renderProfiles);
   filters.elements.kink.addEventListener("change", renderProfiles);
   refreshButton.addEventListener("click", () => loadProfiles());
-  document.querySelector("#connect-refresh-community").addEventListener("click", () => loadPosts());
   profileTabs.addEventListener("click", (event) => {
     const tab = event.target.closest("[data-profile-tab]");
     if (!tab) return;

@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css?v=20261213">
-    <link rel="stylesheet" href="ladies-connect.css?v=20261214-profile-access">
+    <link rel="stylesheet" href="ladies-connect.css?v=20261214-community-page">
   </head>
   <body class="connect-page">
     <header class="nav-wrap">
@@ -24,6 +24,7 @@
         <div class="nav-links">
           <a href="ladies-connect.html#discover">Meet with HOS Sisters</a>
           <a href="ladies-connect.html#discover">Discover</a>
+          <a href="community.html">Community</a>
           <a href="ladies-connect.html?auth=signup">Join the Sisters</a>
           <a href="ladies-connect.html?auth=login">Log in</a>
           <a href="events.html">Events</a>
@@ -56,20 +57,6 @@
       </section>
 
       <div id="connect-content" hidden>
-        <section class="connect-hero" id="meet">
-          <div class="connect-hero-shade"></div>
-          <div class="connect-container connect-hero-content">
-            <p class="connect-kicker">SANDRA'S HOUSE OF SIN · 18+ ONLY</p>
-              <h1>Meet with HOS<br><em>Sisters.</em></h1>
-              <p>Browse member-created profiles and adult community topics. Paid introduction requests go to the House of Sin admin, who connects you on WhatsApp.</p>
-            <div class="connect-hero-actions">
-              <a class="button button-gold" href="#discover">Discover</a>
-                <a class="button button-outline" href="#community">Join the conversation</a>
-            </div>
-            <span class="connect-privacy-note">Public profiles show an alias, city and state/region, selected kinks and an adventure story. Never share a street address or private contact details.</span>
-          </div>
-        </section>
-
         <section class="connect-account-section" id="join">
             <div class="connect-container">
               <div class="connect-section-heading">
@@ -180,6 +167,7 @@
                   </section>
                   <form class="connect-auth-card connect-post-form" id="connect-post-form">
                     <h3>Start a community topic</h3>
+                    <p>Your topic appears on the Community page. <a href="community.html">Open Community</a>.</p>
                     <label>Topic
                       <input name="topic" maxlength="120" minlength="3" placeholder="How naughty is naughty to you?" required>
                     </label>
@@ -269,18 +257,6 @@
           </section>
         </dialog>
 
-        <section class="connect-account-section" id="community">
-          <div class="connect-container">
-            <div class="connect-section-heading">
-              <p class="connect-kicker">MEMBER STORIES & DISCUSSION</p>
-              <h2>The <em>community.</em></h2>
-              <p>Explore topics from the ladies. Register and confirm your email only when you want to comment.</p>
-            </div>
-            <p class="connect-notice" id="connect-community-notice" role="status" aria-live="polite"></p>
-            <div class="connect-community-feed" id="connect-community-feed"></div>
-            <button class="button button-outline connect-refresh-button" id="connect-refresh-community" type="button">Refresh community</button>
-          </div>
-        </section>
       </div>
 
       <dialog class="connect-dialog connect-message-dialog" id="connect-message-dialog" aria-labelledby="connect-message-title">
@@ -307,11 +283,11 @@
       <div class="container footer-grid">
         <a class="brand footer-brand" href="index.html"><img class="brand-logo" src="assets/house-of-sin-logo.svg" alt="House of Sin"></a>
         <p>Private nights. Unforgettable experiences.</p>
-        <div class="footer-links"><a href="ladies-connect.html#discover">Meet with HOS Sisters</a><a href="events.html">Events</a><a href="mailto:hello@sandrashouseofsin.com">Contact</a></div>
+        <div class="footer-links"><a href="ladies-connect.html#discover">Meet with HOS Sisters</a><a href="community.html">Community</a><a href="events.html">Events</a><a href="mailto:hello@sandrashouseofsin.com">Contact</a></div>
       </div>
     </footer>
 
     <script src="script.js?v=20261213"></script>
-    <script src="ladies-connect.js?v=20261214-ladies-video"></script>
+    <script src="ladies-connect.js?v=20261214-community-page"></script>
   </body>
 </html>

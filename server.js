@@ -519,7 +519,23 @@ async function signedConnectMediaUrl(config, objectPath) {
   if (!response.ok || typeof result.signedURL !== "string") {
     throw new HttpError(502, "Could not create a temporary private media preview.");
   }
-  return new URL(result.signedURL, config.supabaseUrl).href;
+  let signedUrl;
+  try {
+    signedUrl = new URL(result.signedURL, config.supabaseUrl);
+  } catch {
+    throw new HttpError(502, "Private media storage returned an invalid preview URL.");
+  }
+  const supabaseOrigin = new URL(config.supabaseUrl).origin;
+  if (signedUrl.origin !== supabaseOrigin) {
+    throw new HttpError(502, "Private media storage returned an invalid preview URL.");
+  }
+  if (signedUrl.pathname.startsWith("/object/")) {
+    signedUrl.pathname = `/storage/v1${signedUrl.pathname}`;
+  }
+  if (!signedUrl.pathname.startsWith("/storage/v1/object/sign/")) {
+    throw new HttpError(502, "Private media storage returned an invalid preview URL.");
+  }
+  return signedUrl.href;
 }
 
 function connectAgeGateCookieValue(config) {

@@ -120,6 +120,45 @@ test("Ladies Connect publishes city and region and does not message profile What
   });
 });
 
+test("public profile media URLs include the Supabase storage API path", async () => {
+  await withServer(async (url) => {
+    if (url.pathname.endsWith("/connect_members")) {
+      return Response.json([{ user_id: listingId }]);
+    }
+    if (url.pathname.endsWith("/connect_profiles")) {
+      return Response.json([{ user_id: listingId }]);
+    }
+    if (url.pathname.endsWith("/connect_media")) {
+      assert.equal(url.searchParams.get("moderation_status"), "eq.approved");
+      return Response.json([
+        { id: "photo-id", media_type: "photo", object_path: `${listingId}/photo.webp` },
+        { id: "video-id", media_type: "intro_video", object_path: `${listingId}/intro.mp4` }
+      ]);
+    }
+    if (url.pathname.includes("/storage/v1/object/sign/")) {
+      const objectPath = url.pathname.split("/storage/v1/object/sign/ladies-connect-media/")[1];
+      return Response.json({ signedURL: `/object/sign/ladies-connect-media/${objectPath}?token=temporary` });
+    }
+    throw new Error(`Unexpected Supabase request: ${url.pathname}`);
+  }, async (origin) => {
+    const confirmation = await fetch(`${origin}/api/connect/age-gate/confirm`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true })
+    });
+    const cookie = confirmation.headers.get("set-cookie").split(";")[0];
+    const response = await fetch(`${origin}/api/connect/profiles/${listingId}/media`, {
+      headers: { Cookie: cookie }
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.deepEqual(result.media.map(({ media_type, signed_url }) => [media_type, signed_url]), [
+      ["photo", `https://supabase.test/storage/v1/object/sign/ladies-connect-media/${listingId}/photo.webp?token=temporary`],
+      ["intro_video", `https://supabase.test/storage/v1/object/sign/ladies-connect-media/${listingId}/intro.mp4?token=temporary`]
+    ]);
+  });
+});
+
 test("admin generates single-use signup codes and cannot access member moderation", async () => {
   let insertedCodeHash;
   let supabaseCalls = 0;

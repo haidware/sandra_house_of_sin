@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css?v=20261213">
-    <link rel="stylesheet" href="ladies-connect.css?v=20261214-no-listing-media">
+    <link rel="stylesheet" href="ladies-connect.css?v=20261214-profile-share">
   </head>
   <body class="connect-page">
     <header class="nav-wrap">
@@ -186,7 +186,7 @@
             <div class="connect-section-heading">
               <p class="connect-kicker">MEMBER-CREATED PROFILES</p>
               <h2>Discover HOS <em>Sisters.</em></h2>
-              <p>Profiles show an alias, city and state/region, selected kinks and an adventure story. Request an introduction for ₦5,000; after Paystack confirms payment, WhatsApp opens a message to the admin.</p>
+              <p>Profiles show an alias, city and state/region, selected kinks and an adventure story. To message a sister, continue through the ₦5,000 Paystack checkout; after payment, WhatsApp opens a message to the admin.</p>
             </div>
             <p class="connect-notice" id="connect-feed-notice" role="status" aria-live="polite"></p>
             <form class="connect-filters" id="connect-filters">
@@ -214,7 +214,10 @@
                 <p class="connect-kicker">HOUSE OF SIN MEMBER</p>
                 <h1 id="connect-profile-detail-name"></h1>
               </div>
-              <button class="button button-gold" id="connect-profile-request-intro" type="button">Request introduction · ₦5,000</button>
+              <div class="connect-profile-cover-actions">
+                <button class="button button-outline connect-share-button" id="connect-profile-share" type="button" aria-label="Share this profile" title="Share this profile"></button>
+                <button class="button button-gold" id="connect-profile-message" type="button">Message</button>
+              </div>
             </div>
           </section>
           <div class="connect-container connect-profile-content">
@@ -223,7 +226,7 @@
               <span id="connect-profile-detail-location"></span>
             </div>
             <p class="connect-profile-story-preview" id="connect-profile-story-preview"></p>
-            <p class="connect-private-note">After verified payment, WhatsApp opens a message to the admin, who connects you manually.</p>
+            <p class="connect-private-note">To message this sister, continue through the ₦5,000 Paystack checkout. After payment is verified, WhatsApp opens a message to the admin, who connects you manually.</p>
             <nav class="connect-profile-tabs" id="connect-profile-tabs" role="tablist" aria-label="Profile sections">
               <button class="is-active" id="connect-profile-tab-spotlight" type="button" role="tab" tabindex="0" aria-selected="true" aria-controls="connect-profile-panel-spotlight" data-profile-tab="spotlight">Spotlight</button>
               <button id="connect-profile-tab-story" type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="connect-profile-panel-story" data-profile-tab="story">Story</button>
@@ -262,8 +265,8 @@
       <dialog class="connect-dialog connect-message-dialog" id="connect-message-dialog" aria-labelledby="connect-message-title">
         <div class="connect-dialog-heading">
           <div>
-            <p class="connect-kicker">PRIVATE INTRODUCTION</p>
-            <h2 id="connect-message-title">Request an introduction</h2>
+            <p class="connect-kicker">MESSAGE THROUGH THE ADMIN</p>
+            <h2 id="connect-message-title">Message this sister</h2>
           </div>
           <button class="button button-outline" id="connect-message-close" type="button">Close</button>
         </div>
@@ -273,7 +276,7 @@
             <input name="email" type="email" maxlength="254" autocomplete="email" required>
           </label>
           <p class="connect-notice" id="connect-message-notice" role="status" aria-live="polite"></p>
-          <button class="button button-gold" id="connect-message-submit" type="submit">Pay ₦5,000 with Paystack</button>
+          <button class="button button-gold" id="connect-message-submit" type="submit">Continue with Paystack · ₦5,000</button>
           <p class="connect-private-note">After Paystack confirms payment, you’ll be redirected to WhatsApp with a message addressed to the admin about this profile.</p>
         </form>
       </dialog>
@@ -288,6 +291,6 @@
     </footer>
 
     <script src="script.js?v=20261213"></script>
-    <script src="ladies-connect.js?v=20261214-no-listing-media"></script>
+    <script src="ladies-connect.js?v=20261214-profile-share"></script>
   </body>
 </html>

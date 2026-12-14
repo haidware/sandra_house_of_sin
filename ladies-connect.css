@@ -101,6 +101,9 @@
 .connect-tags span { padding: 7px 9px; border: 1px solid rgba(255,255,255,.17); color: rgba(255,255,255,.75); font-size: 10px; }
 .connect-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 5px; }
 .connect-card-actions .button { min-height: 40px; padding: 0 12px; font-size: 10px; }
+.connect-card-actions .connect-profile-view { flex: 1 1 0; }
+.connect-share-button { display: inline-flex; width: 40px; min-width: 40px; min-height: 40px; align-items: center; justify-content: center; padding: 0; gap: 0; }
+.connect-share-icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .connect-empty { grid-column: 1/-1; padding: 24px; border: 1px dashed rgba(255,255,255,.17); color: rgba(255,255,255,.6); text-align: center; }
 .connect-refresh-button { display: block; margin: 24px auto 0; }
 #discover { scroll-margin-top: 92px; }
@@ -120,7 +123,9 @@
 .connect-profile-cover-name { min-width: 0; flex: 1; }
 .connect-profile-cover-name .connect-kicker { margin: 0 0 6px; }
 .connect-profile-cover-name h1 { margin: 0; color: #fff; font: 400 clamp(36px,6vw,64px)/.95 "Italiana",serif; overflow-wrap: anywhere; }
-.connect-profile-cover-identity > .button { flex: 0 0 auto; }
+.connect-profile-cover-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.connect-profile-cover-actions > .connect-share-button { width: 44px; min-width: 44px; min-height: 44px; }
+.connect-profile-cover-actions > .button-gold { flex: 0 0 auto; }
 .connect-profile-content { padding-top: 14px; }
 .connect-profile-location-row { display: flex; align-items: center; gap: 8px; min-height: 36px; color: rgba(255,255,255,.83); font-size: 13px; }
 .connect-profile-location-row svg { width: 20px; height: 20px; flex: 0 0 20px; fill: none; stroke: #e2c77f; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
@@ -220,7 +225,9 @@
   .connect-profile-avatar { width: 78px; height: 78px; flex-basis: 78px; }
   .connect-profile-avatar-initial { font-size: 34px; }
   .connect-profile-cover-name h1 { font-size: clamp(32px,9vw,48px); }
-  .connect-profile-cover-identity > .button { grid-column: 1 / -1; width: 100%; }
+  .connect-profile-cover-actions { grid-column: 1 / -1; width: 100%; }
+  .connect-profile-cover-actions > .connect-share-button { flex: 0 0 44px; }
+  .connect-profile-cover-actions > .button-gold { flex: 1; }
   .connect-profile-carousel-track { aspect-ratio: 1 / 1; }
   .connect-dashboard-heading, .connect-chat-heading { flex-wrap: wrap; }
   .connect-chat-form { grid-template-columns: 1fr; }
@@ -229,7 +236,7 @@
 }
 @media (max-width: 440px) {
   .connect-container { width: min(100% - 28px,1120px); }
-  .connect-card-actions { flex-direction: column; }
+  .connect-card-actions { flex-direction: row; }
   .connect-card-actions .button { justify-content: center; }
   .connect-comment-form { grid-template-columns: 1fr; }
   .connect-comment-form .button { justify-self: end; }

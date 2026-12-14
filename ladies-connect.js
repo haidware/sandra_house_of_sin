@@ -26,7 +26,8 @@
   const profileCarouselPrevious = document.querySelector("#connect-profile-previous");
   const profileCarouselNext = document.querySelector("#connect-profile-next");
   const profileDetailNotice = document.querySelector("#connect-profile-notice");
-  const profileIntroButton = document.querySelector("#connect-profile-request-intro");
+  const profileMessageButton = document.querySelector("#connect-profile-message");
+  const profileShareButton = document.querySelector("#connect-profile-share");
   const profileBackButton = document.querySelector("#connect-profile-back");
   const messageDialog = document.querySelector("#connect-message-dialog");
   const messageForm = document.querySelector("#connect-message-form");
@@ -95,6 +96,59 @@
   function showNotice(target, message, type = "") {
     target.textContent = message;
     target.className = `connect-notice${type ? ` is-${type}` : ""}`;
+  }
+
+  function appendShareIcon(button) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.classList.add("connect-share-icon");
+    const lines = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    lines.setAttribute("d", "m8.2 11 7.5-4.1m-7.5 6.2 7.5 4.1");
+    svg.append(lines);
+    for (const [x, y] of [[6, 12], [18, 5], [18, 19]]) {
+      const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      circle.setAttribute("cx", String(x));
+      circle.setAttribute("cy", String(y));
+      circle.setAttribute("r", "2.5");
+      svg.append(circle);
+    }
+    button.append(svg);
+  }
+
+  function createShareButton(profile, noticeTarget) {
+    const button = element("button", "button button-outline connect-share-button");
+    button.type = "button";
+    button.setAttribute("aria-label", `Share ${profile.alias}'s profile`);
+    appendShareIcon(button);
+    button.addEventListener("click", () => shareProfile(profile, noticeTarget));
+    return button;
+  }
+
+  async function shareProfile(profile, noticeTarget) {
+    const url = new URL(window.location.href);
+    url.search = "";
+    url.searchParams.set("profile", profile.id);
+    url.hash = "";
+    const shareData = {
+      title: `${profile.alias} | House of Sin`,
+      text: `View ${profile.alias}'s profile on House of Sin.`,
+      url: url.href
+    };
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share(shareData);
+        return;
+      }
+      if (!navigator.clipboard || !window.isSecureContext) {
+        throw new Error("Sharing is not supported on this device.");
+      }
+      await navigator.clipboard.writeText(shareData.url);
+      showNotice(noticeTarget, "Profile link copied to clipboard.", "success");
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      showNotice(noticeTarget, `Could not share this profile: ${error.message}`, "error");
+    }
   }
 
   function createVideoPlayer(src, label, {
@@ -191,10 +245,6 @@
     if (profile.is_featured) copy.append(element("span", "connect-featured", "Featured"));
     copy.append(element("h3", "", profile.alias));
     if (profile.location) copy.append(element("p", "connect-profile-location", profile.location));
-    if (profile.adventure_story) {
-      copy.append(element("p", "connect-profile-label", "Her adventure story"));
-      copy.append(element("p", "connect-profile-bio", profile.adventure_story));
-    }
     if (profile.kinks.length) {
       copy.append(element("p", "connect-profile-label", "Kinks"));
       const tags = element("div", "connect-tags");
@@ -203,18 +253,14 @@
     }
 
     const actions = element("div", "connect-card-actions");
-    const viewProfile = element("button", "button button-outline", "View profile");
+    const viewProfile = element("button", "button button-outline connect-profile-view", "View profile");
     viewProfile.type = "button";
     viewProfile.addEventListener("click", () => {
       openProfileDetail(profile).catch((error) => {
         showNotice(profileDetailNotice, `Could not open this profile: ${error.message}`, "error");
       });
     });
-    actions.append(viewProfile);
-    const message = element("button", "button button-gold", "Request introduction · ₦5,000");
-    message.type = "button";
-    message.addEventListener("click", () => openMessageDialog(profile));
-    actions.append(message);
+    actions.append(viewProfile, createShareButton(profile, feedNotice));
     copy.append(actions);
     card.append(copy);
     return card;
@@ -601,7 +647,7 @@
 
   function openMessageDialog(profile) {
     state.messageProfile = profile;
-    messageProfileLabel.textContent = `Your request will be sent to the admin for ${profile.alias}.`;
+    messageProfileLabel.textContent = `To message ${profile.alias}, continue to the secure ₦5,000 Paystack checkout. After payment, the admin connects you on WhatsApp.`;
     messageForm.reset();
     showNotice(messageNotice, "");
     messageDialog.showModal();
@@ -834,7 +880,11 @@
   profileMediaDialog.addEventListener("click", (event) => {
     if (event.target === profileMediaDialog) profileMediaDialog.close();
   });
-  profileIntroButton.addEventListener("click", () => {
+  appendShareIcon(profileShareButton);
+  profileShareButton.addEventListener("click", () => {
+    if (state.activeProfile) shareProfile(state.activeProfile, profileDetailNotice);
+  });
+  profileMessageButton.addEventListener("click", () => {
     if (state.activeProfile) openMessageDialog(state.activeProfile);
   });
   profileBackButton.addEventListener("click", () => {
@@ -861,7 +911,7 @@
   messageForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!state.messageProfile) {
-      showNotice(messageNotice, "Choose a profile before requesting an introduction.", "error");
+      showNotice(messageNotice, "Choose a profile before starting a message.", "error");
       return;
     }
     const button = messageForm.querySelector('button[type="submit"]');

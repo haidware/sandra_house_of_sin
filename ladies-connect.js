@@ -51,7 +51,7 @@
     authDescription.textContent = signingUp
       ? "Create your account to join the conversation. Ladies need a one-time signup code to create a profile."
       : "Log in to comment, manage your profile or join the community conversation.";
-    document.title = `${signingUp ? "Join the Sisters" : "Log in"} | Sandra's House of Sin`;
+    document.title = `${signingUp ? "Join the Sisters" : "Log in"} | House of Sin`;
     if (signingUp) {
       signupLink.setAttribute("aria-current", "page");
       loginLink.removeAttribute("aria-current");
@@ -348,11 +348,13 @@
       const result = await request("/api/connect/auth/session");
       if (!result.authenticated) {
         state.account = null;
+        document.body.classList.remove("has-connect-account");
         authForms.hidden = false;
         dashboard.hidden = true;
         return;
       }
       state.account = result;
+      document.body.classList.add("has-connect-account");
       authForms.hidden = true;
       dashboard.hidden = false;
       document.querySelector("#connect-member-alias").textContent =
@@ -586,6 +588,7 @@
     try {
       await request("/api/connect/auth/logout", { method: "POST", body: {} });
       state.account = null;
+      document.body.classList.remove("has-connect-account");
       dashboard.hidden = true;
       authForms.hidden = false;
       showNotice(accountNotice, "You have signed out.", "success");

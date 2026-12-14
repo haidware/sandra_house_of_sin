@@ -164,6 +164,10 @@
 .connect-auth-card-footer { margin: 0; color: rgba(255,255,255,.62); font-size: 12px; text-align: center; }
 .connect-auth-card-footer a { color: #f04a5c; font-weight: 700; }
 .connect-auth-card-footer a:hover { color: #ff7b88; }
+.connect-page.has-connect-account #join .connect-section-heading,
+.connect-page.has-connect-account .connect-auth-mode-switch,
+.connect-page.has-connect-account .nav-links a[href*="auth=signup"],
+.connect-page.has-connect-account .nav-links a[href*="auth=login"] { display: none; }
 @media (max-width: 700px) {
   .connect-filters { grid-template-columns: 1fr; }
   .connect-hero { min-height: 520px; background-position: 58% center; }

@@ -1246,7 +1246,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     const whatsappUrl = new URL(`https://wa.me/${number}`);
     whatsappUrl.searchParams.set(
       "text",
-      "Hi, I found your profile on Sandra's House of Sin and would like to connect."
+      "Hi, I found your profile on House of Sin and would like to connect."
     );
     response.writeHead(302, {
       "Cache-Control": "no-store",
@@ -2708,7 +2708,7 @@ if (require.main === module) {
     process.exitCode = 1;
   } else {
     createServer().listen(port, "0.0.0.0", () => {
-      console.log(`Sandra's House of Sin is listening on port ${port}.`);
+      console.log(`House of Sin is listening on port ${port}.`);
     });
   }
 }

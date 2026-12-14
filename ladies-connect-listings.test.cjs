@@ -132,7 +132,7 @@ test("Ladies Connect returns consented public profiles and redirects Message to 
     assert.equal(message.status, 302);
     const whatsappUrl = new URL(message.headers.get("location"));
     assert.equal(whatsappUrl.href.startsWith("https://wa.me/2348012345678?"), true);
-    assert.match(whatsappUrl.searchParams.get("text"), /Sandra's House of Sin/);
+    assert.match(whatsappUrl.searchParams.get("text"), /House of Sin/);
 
     hasWhatsapp = false;
     const profileWithoutWhatsapp = await fetch(`${origin}/api/connect/profiles`, { headers: { Cookie: cookie } });

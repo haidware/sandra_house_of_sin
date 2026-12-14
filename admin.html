@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=20261211">
   <link rel="stylesheet" href="admin.css?v=20261206">
-  <link rel="stylesheet" href="admin-connect.css?v=2026121401">
+  <link rel="stylesheet" href="admin-connect.css?v=20261214-paid-intros">
 </head>
 <body class="inner-page admin-page">
   <header class="nav-wrap">
@@ -173,11 +173,21 @@
           <div>
             <p class="kicker">LADIES CONNECT SETTINGS</p>
             <h2>Ladies <em>Connect</em></h2>
-            <p>Manage the available kinks and generate one-time signup codes for ladies. Ladies manage their own profiles, media, topics and WhatsApp contact.</p>
+            <p>Manage available kinks, lady signup codes and the admin WhatsApp number used for paid introduction requests. Ladies manage their own profiles, media and topics.</p>
           </div>
           <button class="button button-outline" id="connect-admin-refresh" type="button">Refresh</button>
         </div>
         <div class="ladies-admin-grid">
+          <section class="admin-list-panel ladies-admin-settings">
+            <div class="admin-list-heading"><h2>Paid introductions</h2></div>
+            <p class="admin-empty">Set the admin’s WhatsApp number in international format. Each verified ₦5,000 payment opens a prefilled message about the selected profile. Leave blank to pause requests.</p>
+            <form id="connect-admin-settings-form" class="connect-admin-settings-form">
+              <label>Admin WhatsApp number
+                <input name="admin_whatsapp_number" type="tel" maxlength="20" autocomplete="tel" placeholder="+2348012345678">
+              </label>
+              <button class="button button-gold" type="submit">Save contact settings</button>
+            </form>
+          </section>
           <section class="admin-list-panel ladies-admin-interests">
             <div class="admin-list-heading"><h2>Admin-managed kinks</h2></div>
             <p class="admin-empty">Create the kink options the ladies may select. Deactivate any option that should no longer appear.</p>
@@ -199,6 +209,6 @@
   </main>
   <script src="admin.js?v=20261206"></script>
   <script src="admin-tickets.js?v=20261211"></script>
-  <script src="admin-connect.js?v=2026121401"></script>
+  <script src="admin-connect.js?v=20261214-paid-intros"></script>
 </body>
 </html>

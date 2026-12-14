@@ -668,7 +668,7 @@ async function connectSessionAccount(request, response, config) {
   }
   const profileQuery = new URLSearchParams({
     user_id: `eq.${user.id}`,
-    select: "display_name,biography,moderation_status,is_visible,is_featured,consent_confirmed,updated_at",
+    select: "display_name,location,biography,moderation_status,is_visible,is_featured,consent_confirmed,updated_at",
     limit: "1"
   });
   const profiles = await supabaseRequest(config, `connect_profiles?${profileQuery}`);
@@ -773,11 +773,25 @@ async function setConnectListingInterests(config, listingId, interestIds) {
   }
 }
 
-function normalizeLadyWhatsappNumber(value) {
+function normalizeInternationalWhatsappNumber(value) {
   if (typeof value !== "string") throw new HttpError(400, "Enter a WhatsApp number in international format.");
   const number = value.trim().replace(/[\s()+-]/g, "");
   if (number && !/^[1-9]\d{7,14}$/.test(number)) {
     throw new HttpError(400, "Enter a valid WhatsApp number in international format.");
+  }
+  return number;
+}
+
+async function connectAdminWhatsappNumber(config) {
+  const settings = await supabaseRequest(
+    config,
+    "connect_site_settings?id=eq.1&select=admin_whatsapp_number&limit=1"
+  );
+  const number = settings && settings[0]
+    ? normalizeInternationalWhatsappNumber(settings[0].admin_whatsapp_number)
+    : "";
+  if (!number) {
+    throw new HttpError(503, "The admin WhatsApp number is not configured. Please try again later.");
   }
   return number;
 }
@@ -823,7 +837,7 @@ async function loadPublicLadyProfiles(config) {
   const [profiles, profileKinks, media, kinkOptions] = await Promise.all([
     supabaseRequest(
       config,
-      `connect_profiles?user_id=${encodeURIComponent(ids)}&moderation_status=eq.approved&is_visible=eq.true&consent_confirmed=eq.true&select=user_id,display_name,biography,is_featured,updated_at&order=is_featured.desc,updated_at.desc&limit=100`
+      `connect_profiles?user_id=${encodeURIComponent(ids)}&moderation_status=eq.approved&is_visible=eq.true&consent_confirmed=eq.true&select=user_id,display_name,location,biography,is_featured,updated_at&order=is_featured.desc,updated_at.desc&limit=100`
     ),
     supabaseRequest(
       config,
@@ -838,13 +852,6 @@ async function loadPublicLadyProfiles(config) {
       "connect_interests?is_active=eq.true&select=id,name,sort_order&order=sort_order.asc,name.asc"
     )
   ]);
-  const contacts = await supabaseRequest(
-    config,
-    `connect_contact_preferences?user_id=${encodeURIComponent(ids)}&whatsapp_enabled=eq.true&select=user_id,whatsapp_number`
-  );
-  const messageableIds = new Set((contacts || [])
-    .filter((contact) => /^[1-9]\d{7,14}$/.test(contact.whatsapp_number))
-    .map((contact) => contact.user_id));
   const kinksByUser = new Map();
   for (const row of profileKinks || []) {
     if (!row.connect_interests || !row.connect_interests.is_active) continue;
@@ -864,10 +871,11 @@ async function loadPublicLadyProfiles(config) {
     return {
       id: profile.user_id,
       alias: profile.display_name,
+      location: profile.location || "",
       adventure_story: profile.biography,
       kinks: kinksByUser.get(profile.user_id) || [],
       is_featured: profile.is_featured,
-      can_message: messageableIds.has(profile.user_id),
+      can_message: true,
       thumbnail_url: thumbnail ? await signedConnectMediaUrl(config, thumbnail.object_path) : ""
     };
   }));
@@ -882,7 +890,7 @@ async function connectProfileIsPublic(config, userId) {
     ),
     supabaseRequest(
       config,
-      `connect_profiles?user_id=eq.${userId}&is_visible=eq.true&consent_confirmed=eq.true&select=user_id&limit=1`
+      `connect_profiles?user_id=eq.${userId}&moderation_status=eq.approved&is_visible=eq.true&consent_confirmed=eq.true&select=user_id&limit=1`
     )
   ]);
   return Boolean(members && members.length && profiles && profiles.length);
@@ -907,6 +915,189 @@ async function handlePublicConnectApi(request, response, requestUrl) {
   const config = getAdminConfig();
   if (!config.configured) {
     throw new HttpError(503, "Ladies Connect is not configured. Please contact the site administrator.");
+  }
+
+  if (pathname === "/api/connect/contact/initialize") {
+    if (request.method !== "POST") {
+      response.setHeader("Allow", "POST");
+      throw new HttpError(405, "Method not allowed.");
+    }
+    if (!isSameOrigin(request)) throw new HttpError(403, "This payment request was rejected.");
+    if (!hasConfirmedConnectAge(request, config)) {
+      throw new HttpError(403, "Confirm that you are at least 18 before requesting an introduction.");
+    }
+    const paymentConfig = getPaymentConfig();
+    if (!paymentConfig.paymentsConfigured) {
+      throw new HttpError(503, "Paystack checkout is not configured. Please contact the site administrator.");
+    }
+    const body = await readJsonBody(request, 4096);
+    const profileId = validConnectUuid(body.profile_id);
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      throw new HttpError(400, "Enter a valid email address for your Paystack receipt.");
+    }
+    if (!await connectProfileIsPublic(paymentConfig, profileId)) {
+      throw new HttpError(404, "This profile is not available.");
+    }
+    await connectAdminWhatsappNumber(paymentConfig);
+    const profiles = await supabaseRequest(
+      paymentConfig,
+      `connect_profiles?user_id=eq.${profileId}&select=display_name&limit=1`
+    );
+    if (!profiles || !profiles.length || typeof profiles[0].display_name !== "string") {
+      throw new HttpError(404, "This profile is not available.");
+    }
+
+    const requestToken = crypto.randomBytes(32).toString("base64url");
+    const origin = new URL(request.headers.origin);
+    const checkout = await paystackRequest(paymentConfig, "transaction/initialize", {
+      method: "POST",
+      body: {
+        email,
+        amount: "500000",
+        currency: "NGN",
+        callback_url: new URL("/ladies-connect.html?introduction=complete", origin).href,
+        metadata: {
+          purpose: "profile_introduction",
+          profile_id: profileId,
+          request_token: requestToken
+        }
+      }
+    });
+
+    let authorizationUrl;
+    try {
+      authorizationUrl = new URL(checkout.authorization_url);
+    } catch {
+      throw new HttpError(502, "Paystack did not return a valid checkout link.");
+    }
+    if (authorizationUrl.protocol !== "https:" || authorizationUrl.hostname !== "checkout.paystack.com") {
+      throw new HttpError(502, "Paystack did not return a valid checkout link.");
+    }
+    if (typeof checkout.reference !== "string"
+      || !/^[A-Za-z0-9._=-]{1,100}$/.test(checkout.reference)) {
+      throw new HttpError(502, "Paystack did not return a valid payment reference.");
+    }
+
+    const created = await supabaseRequest(
+      paymentConfig,
+      "connect_contact_requests?select=id",
+      {
+        method: "POST",
+        body: {
+          payment_reference: checkout.reference,
+          profile_id: profileId,
+          profile_alias: profiles[0].display_name,
+          request_token_hash: crypto.createHash("sha256").update(requestToken).digest("hex"),
+          amount: 5000,
+          currency: "NGN",
+          status: "pending"
+        },
+        prefer: "return=representation"
+      }
+    );
+    if (!created || !created.length) {
+      throw new HttpError(502, "Your introduction request could not be saved. Please retry checkout.");
+    }
+    sendJson(response, 200, { authorization_url: authorizationUrl.href });
+    return;
+  }
+
+  if (pathname === "/api/connect/contact/verify") {
+    if (request.method !== "POST") {
+      response.setHeader("Allow", "POST");
+      throw new HttpError(405, "Method not allowed.");
+    }
+    if (!isSameOrigin(request)) throw new HttpError(403, "This payment verification was rejected.");
+    if (!hasConfirmedConnectAge(request, config)) {
+      throw new HttpError(403, "Confirm that you are at least 18 to continue.");
+    }
+    const paymentConfig = getPaymentConfig();
+    if (!paymentConfig.paymentsConfigured) {
+      throw new HttpError(503, "Paystack checkout is not configured. Please contact the site administrator.");
+    }
+    const body = await readJsonBody(request, 4096);
+    const reference = typeof body.reference === "string" ? body.reference.trim() : "";
+    if (!/^[A-Za-z0-9._=-]{1,100}$/.test(reference)) {
+      throw new HttpError(400, "A valid Paystack payment reference is required.");
+    }
+    const requestQuery = new URLSearchParams({
+      payment_reference: `eq.${reference}`,
+      select: "id,payment_reference,profile_id,profile_alias,request_token_hash,amount,currency,status",
+      limit: "1"
+    });
+    const requests = await supabaseRequest(
+      paymentConfig,
+      `connect_contact_requests?${requestQuery}`
+    );
+    const contactRequest = requests && requests[0];
+    if (!contactRequest) throw new HttpError(404, "This introduction payment could not be found.");
+
+    const transaction = await paystackRequest(
+      paymentConfig,
+      `transaction/verify/${encodeURIComponent(reference)}`
+    );
+    if (transaction.status !== "success") {
+      sendJson(response, 200, { verified: false });
+      return;
+    }
+
+    const metadata = paymentMetadata(transaction);
+    const token = metadata && typeof metadata.request_token === "string"
+      ? metadata.request_token
+      : "";
+    const tokenHash = /^[A-Za-z0-9_-]{43}$/.test(token)
+      ? crypto.createHash("sha256").update(token).digest("hex")
+      : "";
+    if (transaction.reference !== reference
+      || transaction.currency !== "NGN"
+      || transaction.amount !== contactRequest.amount * 100
+      || contactRequest.amount !== 5000
+      || contactRequest.currency !== "NGN"
+      || !metadata
+      || metadata.purpose !== "profile_introduction"
+      || metadata.profile_id !== contactRequest.profile_id
+      || !timingSafeEqualStrings(tokenHash, contactRequest.request_token_hash)) {
+      throw new HttpError(409, "The payment details do not match this introduction request.");
+    }
+
+    const adminNumber = await connectAdminWhatsappNumber(paymentConfig);
+    if (contactRequest.status === "pending") {
+      const updateQuery = new URLSearchParams({
+        payment_reference: `eq.${reference}`,
+        status: "eq.pending",
+        select: "id"
+      });
+      const updated = await supabaseRequest(
+        paymentConfig,
+        `connect_contact_requests?${updateQuery}`,
+        {
+          method: "PATCH",
+          body: { status: "paid", paid_at: new Date().toISOString() },
+          prefer: "return=representation"
+        }
+      );
+      if (!updated || !updated.length) {
+        const latest = await supabaseRequest(
+          paymentConfig,
+          `connect_contact_requests?${requestQuery}`
+        );
+        if (!latest || !latest.length || latest[0].status !== "paid") {
+          throw new HttpError(409, "This introduction payment has already been used.");
+        }
+      }
+    } else if (contactRequest.status !== "paid") {
+      throw new HttpError(409, "This introduction payment has already been used.");
+    }
+
+    const origin = new URL(request.headers.origin);
+    const whatsappUrl = new URL(`https://wa.me/${adminNumber}`);
+    whatsappUrl.searchParams.set(
+      "text",
+      `I paid ₦5,000 for an introduction to ${contactRequest.profile_alias} on House of Sin. Profile ID: ${contactRequest.profile_id}. Paystack reference: ${reference}. Please connect me with this profile on WhatsApp. ${new URL("/ladies-connect.html#discover", origin).href}`
+    );
+    sendJson(response, 200, { verified: true, whatsapp_url: whatsappUrl.href });
+    return;
   }
 
   if (pathname === "/api/connect/auth/session" && request.method === "GET") {
@@ -1075,10 +1266,6 @@ async function handlePublicConnectApi(request, response, requestUrl) {
         `connect_media?user_id=eq.${member.user_id}&select=id,media_type,moderation_status,object_path,created_at&order=created_at.desc`
       )
     ]);
-    const contacts = await supabaseRequest(
-      config,
-      `connect_contact_preferences?user_id=eq.${member.user_id}&select=whatsapp_enabled,whatsapp_number&limit=1`
-    );
     const profileMedia = await Promise.all((media || []).map(async (item) => ({
       id: item.id,
       media_type: item.media_type,
@@ -1093,9 +1280,6 @@ async function handlePublicConnectApi(request, response, requestUrl) {
         status: member.status,
         profile
       },
-      whatsapp_number: contacts && contacts[0] && contacts[0].whatsapp_enabled
-        ? contacts[0].whatsapp_number
-        : "",
       interest_ids: (profileInterests || []).map((item) => item.interest_id),
       media: profileMedia
     });
@@ -1107,13 +1291,13 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     const account = await requireConnectAccount(request, response, config, { lady: true });
     const body = await readJsonBody(request, 16384);
     const alias = typeof body.alias === "string" ? body.alias.trim() : "";
+    const location = typeof body.location === "string" ? body.location.trim() : "";
     const story = typeof body.adventure_story === "string" ? body.adventure_story.trim() : "";
-    if (alias.length < 2 || alias.length > 80 || story.length > 1000
+    if (alias.length < 2 || alias.length > 80 || location.length > 120 || story.length > 1000
       || body.consent_confirmed !== true || typeof body.is_visible !== "boolean"
       || !Array.isArray(body.kink_ids) || body.kink_ids.length > 30) {
-      throw new HttpError(400, "Enter a public alias, a story up to 1,000 characters, confirm consent, and choose up to 30 kinks.");
+      throw new HttpError(400, "Enter a public alias, a city and state/region up to 120 characters, a story up to 1,000 characters, confirm consent, and choose up to 30 kinks.");
     }
-    const whatsappNumber = normalizeLadyWhatsappNumber(body.whatsapp_number);
     const updated = await supabaseRequest(
       config,
       `connect_profiles?user_id=eq.${account.member.user_id}&select=user_id`,
@@ -1121,7 +1305,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
         method: "PATCH",
         body: {
           display_name: alias,
-          location: "",
+          location,
           biography: story,
           moderation_status: "approved",
           is_visible: body.is_visible,
@@ -1137,15 +1321,6 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     } catch (error) {
       throw new HttpError(502, `Profile saved, but its kink selections could not be updated: ${error.message}`);
     }
-    await supabaseRequest(config, "connect_contact_preferences?on_conflict=user_id", {
-      method: "POST",
-      body: {
-        user_id: account.member.user_id,
-        whatsapp_enabled: Boolean(whatsappNumber),
-        whatsapp_number: whatsappNumber
-      },
-      prefer: "resolution=merge-duplicates,return=minimal"
-    });
     sendJson(response, 200, { updated: true });
     return;
   }
@@ -1226,38 +1401,6 @@ async function handlePublicConnectApi(request, response, requestUrl) {
   }
 
   const profileMediaMatch = pathname.match(/^\/api\/connect\/profiles\/([^/]+)\/media$/);
-  const profileMessageMatch = pathname.match(/^\/api\/connect\/profiles\/([^/]+)\/message$/);
-  if (request.method === "GET" && profileMessageMatch) {
-    if (!hasConfirmedConnectAge(request, config)) {
-      throw new HttpError(403, "Confirm that you are at least 18 to message a profile.");
-    }
-    const userId = validConnectUuid(profileMessageMatch[1]);
-    if (!await connectProfileIsPublic(config, userId)) {
-      throw new HttpError(404, "This profile is not available.");
-    }
-    const contacts = await supabaseRequest(
-      config,
-      `connect_contact_preferences?user_id=eq.${userId}&whatsapp_enabled=eq.true&select=whatsapp_number&limit=1`
-    );
-    const number = contacts && contacts[0]
-      ? normalizeLadyWhatsappNumber(contacts[0].whatsapp_number)
-      : "";
-    if (!number) throw new HttpError(404, "This lady is not accepting WhatsApp messages.");
-    const whatsappUrl = new URL(`https://wa.me/${number}`);
-    whatsappUrl.searchParams.set(
-      "text",
-      "Hi, I found your profile on House of Sin and would like to connect."
-    );
-    response.writeHead(302, {
-      "Cache-Control": "no-store",
-      "Location": whatsappUrl.href,
-      "Referrer-Policy": "no-referrer",
-      "X-Content-Type-Options": "nosniff"
-    });
-    response.end();
-    return;
-  }
-
   if (request.method === "GET" && profileMediaMatch) {
     if (!hasConfirmedConnectAge(request, config)) {
       throw new HttpError(403, "Confirm that you are at least 18 to view profiles.");
@@ -1424,8 +1567,36 @@ async function handlePublicConnectApi(request, response, requestUrl) {
 async function handleConnectAdminApi(pathname, request, response, config) {
   const allowedAdminPath = pathname === "/api/admin/connect/interests"
     || /^\/api\/admin\/connect\/interests\/[0-9a-f-]{36}$/i.test(pathname)
-    || pathname === "/api/admin/connect/signup-codes";
+    || pathname === "/api/admin/connect/signup-codes"
+    || pathname === "/api/admin/connect/settings";
   if (!allowedAdminPath) throw new HttpError(404, "Ladies Connect admin endpoint not found.");
+
+  if (pathname === "/api/admin/connect/settings" && request.method === "GET") {
+    const settings = await supabaseRequest(
+      config,
+      "connect_site_settings?id=eq.1&select=admin_whatsapp_number&limit=1"
+    );
+    sendJson(response, 200, {
+      admin_whatsapp_number: settings && settings[0] ? settings[0].admin_whatsapp_number : ""
+    });
+    return true;
+  }
+
+  if (pathname === "/api/admin/connect/settings" && request.method === "PATCH") {
+    const body = await readJsonBody(request, 4096);
+    const adminWhatsappNumber = normalizeInternationalWhatsappNumber(body.admin_whatsapp_number);
+    await supabaseRequest(config, "connect_site_settings?on_conflict=id", {
+      method: "POST",
+      body: {
+        id: 1,
+        admin_whatsapp_number: adminWhatsappNumber,
+        updated_at: new Date().toISOString()
+      },
+      prefer: "resolution=merge-duplicates,return=minimal"
+    });
+    sendJson(response, 200, { saved: true, admin_whatsapp_number: adminWhatsappNumber });
+    return true;
+  }
 
   if (pathname === "/api/admin/connect/signup-codes" && request.method === "POST") {
     const code = crypto.randomBytes(24).toString("base64url");

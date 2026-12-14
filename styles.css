@@ -46,6 +46,18 @@ img { display: block; width: 100%; }
 .nav-links { display: flex; gap: 34px; margin-left: auto; }
 .nav-links a { font-size: 12px; font-weight: 600; letter-spacing: .04em; opacity: .82; transition: .2s; }
 .nav-links a:hover { opacity: 1; color: var(--gold-light); }
+.profile-nav-link {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  margin-left: 22px;
+  border: 1px solid rgba(255,255,255,.55);
+  color: white;
+  transition: .2s;
+}
+.profile-nav-link:hover { border-color: var(--gold-light); color: var(--gold-light); }
+.profile-nav-link svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
 .nav-cta {
   margin-left: 34px;
   height: 44px;
@@ -483,6 +495,7 @@ body.inner-page { background: #090a0d; color: #f4f1e8; }
   .container, .nav { width: min(100% - 32px, 1180px); }
   .nav { height: 72px; }
   .brand-logo { width: 156px; max-height: 50px; }
+  .profile-nav-link { width: 38px; height: 38px; margin-left: 12px; }
   .nav-cta { display: none; }
   .menu-toggle { margin-left: auto; width: 42px; height: 42px; border: 0; background: transparent; display: grid; place-content: center; gap: 7px; }
   .menu-toggle span { width: 23px; height: 1px; background: white; display: block; }

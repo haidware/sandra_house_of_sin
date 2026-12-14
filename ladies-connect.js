@@ -9,11 +9,23 @@
   const profileGrid = document.querySelector("#connect-profile-grid");
   const communityFeed = document.querySelector("#connect-community-feed");
   const refreshButton = document.querySelector("#connect-refresh");
-  const profileDialog = document.querySelector("#connect-profile-dialog");
-  const dialogTitle = document.querySelector("#connect-dialog-title");
-  const dialogMedia = document.querySelector("#connect-dialog-media");
-  const dialogClose = document.querySelector("#connect-dialog-close");
-  const dialogWhatsapp = document.querySelector("#connect-dialog-whatsapp");
+  const profileDetail = document.querySelector("#connect-profile-detail");
+  const profileDetailName = document.querySelector("#connect-profile-detail-name");
+  const profileDetailLocation = document.querySelector("#connect-profile-detail-location");
+  const profileDetailKinks = document.querySelector("#connect-profile-detail-kinks");
+  const profileDetailStory = document.querySelector("#connect-profile-detail-story");
+  const profileCarousel = document.querySelector("#connect-profile-carousel-track");
+  const profileCarouselCount = document.querySelector("#connect-profile-carousel-count");
+  const profileCarouselPrevious = document.querySelector("#connect-profile-previous");
+  const profileCarouselNext = document.querySelector("#connect-profile-next");
+  const profileDetailNotice = document.querySelector("#connect-profile-notice");
+  const profileIntroButton = document.querySelector("#connect-profile-request-intro");
+  const profileBackButton = document.querySelector("#connect-profile-back");
+  const messageDialog = document.querySelector("#connect-message-dialog");
+  const messageForm = document.querySelector("#connect-message-form");
+  const messageClose = document.querySelector("#connect-message-close");
+  const messageProfileLabel = document.querySelector("#connect-message-profile");
+  const messageNotice = document.querySelector("#connect-message-notice");
   const signupForm = document.querySelector("#connect-signup-form");
   const loginForm = document.querySelector("#connect-login-form");
   const authForms = document.querySelector("#connect-auth-forms");
@@ -34,7 +46,11 @@
     account: null,
     kinks: [],
     profiles: [],
-    posts: []
+    posts: [],
+    activeProfile: null,
+    profileNavigationPushed: false,
+    profileSlideCount: 0,
+    messageProfile: null
   };
 
   if (authMode === "signup" || authMode === "login") {
@@ -151,6 +167,7 @@
 
     const copy = element("div", "connect-profile-copy");
     copy.append(element("h3", "", profile.alias));
+    if (profile.location) copy.append(element("p", "connect-profile-location", profile.location));
     if (profile.adventure_story) {
       copy.append(element("p", "connect-profile-label", "Her adventure story"));
       copy.append(element("p", "connect-profile-bio", profile.adventure_story));
@@ -163,32 +180,35 @@
     }
 
     const actions = element("div", "connect-card-actions");
-    const gallery = element("button", "button button-outline", "View profile media");
-    gallery.type = "button";
-    gallery.addEventListener("click", () => openProfileGallery(profile)
-      .catch((error) => showNotice(communityNotice, `Could not load this profile: ${error.message}`, "error")));
-    actions.append(gallery);
-    if (profile.can_message) {
-      const message = element("a", "button button-gold", "Message");
-      message.href = `/api/connect/profiles/${encodeURIComponent(profile.id)}/message`;
-      message.target = "_blank";
-      message.rel = "noopener noreferrer";
-      actions.append(message);
-    }
+    const viewProfile = element("button", "button button-outline", "View profile");
+    viewProfile.type = "button";
+    viewProfile.addEventListener("click", () => {
+      openProfileDetail(profile).catch((error) => {
+        showNotice(communityNotice, `Could not open this profile: ${error.message}`, "error");
+      });
+    });
+    actions.append(viewProfile);
+    const message = element("button", "button button-gold", "Request introduction · ₦5,000");
+    message.type = "button";
+    message.addEventListener("click", () => openMessageDialog(profile));
+    actions.append(message);
     copy.append(actions);
     card.append(media, copy);
     return card;
   }
 
   function renderProfiles() {
+    const locationTerm = String(new FormData(filters).get("location") || "").trim().toLocaleLowerCase();
     const kinkId = String(new FormData(filters).get("kink") || "");
     const kinkName = state.kinks.find((item) => item.id === kinkId)?.name.toLocaleLowerCase() || "";
     const matches = state.profiles.filter((profile) => !kinkName
-      || profile.kinks.some((kink) => kink.toLocaleLowerCase() === kinkName));
+      || profile.kinks.some((kink) => kink.toLocaleLowerCase() === kinkName))
+      .filter((profile) => !locationTerm
+        || String(profile.location || "").toLocaleLowerCase().includes(locationTerm));
     profileGrid.replaceChildren();
     if (!matches.length) {
       profileGrid.append(element("p", "connect-empty", state.profiles.length
-        ? "No profiles match that kink. Try another selection."
+        ? "No profiles match those filters. Try another location or kink."
         : "There are no public profiles yet. Please check back soon."));
       return;
     }
@@ -336,9 +356,9 @@
     const result = await request("/api/connect/me");
     const profile = result.member.profile || {};
     profileForm.elements.alias.value = profile.display_name || "";
+    profileForm.elements.location.value = profile.location || "";
     profileForm.elements.adventure_story.value = profile.biography || "";
     profileForm.elements.is_visible.checked = Boolean(profile.is_visible);
-    profileForm.elements.whatsapp_number.value = result.whatsapp_number || "";
     renderKinkOptions(profileKinks, result.interest_ids || []);
     renderProfileMedia(result.media || []);
   }
@@ -359,7 +379,7 @@
       dashboard.hidden = false;
       document.querySelector("#connect-member-alias").textContent =
         result.member.profile && result.member.profile.display_name || "Member";
-      const memberStatus = "Your account is active. Real names, exact ages and locations are never public.";
+      const memberStatus = "Your age and email remain private. Lady profiles show only a city and state/region.";
       document.querySelector("#connect-member-status").textContent = result.email_confirmed
         ? memberStatus
         : "Confirm your email using the link we sent before commenting.";
@@ -376,6 +396,7 @@
     ageGate.hidden = true;
     content.hidden = false;
     await Promise.all([loadProfiles(), loadAccount()]);
+    await syncProfileRoute();
   }
 
   async function preparePrivatePhoto(file) {
@@ -439,23 +460,39 @@
     showNotice(accountNotice, "Your profile media was uploaded.", "success");
   }
 
-  function renderProfileGallery(items, profile) {
-    dialogMedia.replaceChildren();
-    dialogWhatsapp.hidden = !profile.can_message;
-    dialogWhatsapp.href = profile.can_message
-      ? `/api/connect/profiles/${encodeURIComponent(profile.id)}/message`
-      : "#";
-    if (!items.length) {
-      dialogMedia.append(element("p", "connect-empty", "No profile media is available."));
+  function updateProfileCarousel() {
+    const count = state.profileSlideCount;
+    if (!count) {
+      profileCarouselCount.textContent = "0 / 0";
+      profileCarouselPrevious.disabled = true;
+      profileCarouselNext.disabled = true;
       return;
     }
-    for (const item of items) {
+    const width = profileCarousel.clientWidth;
+    const index = width ? Math.min(count - 1, Math.round(profileCarousel.scrollLeft / width)) : 0;
+    profileCarouselCount.textContent = `${index + 1} / ${count}`;
+    profileCarouselPrevious.disabled = index === 0;
+    profileCarouselNext.disabled = index === count - 1;
+  }
+
+  function renderProfileCarousel(items, profile) {
+    profileCarousel.replaceChildren();
+    const media = items.filter((item) => item && item.signed_url
+      && ["photo", "intro_video"].includes(item.media_type));
+    state.profileSlideCount = media.length;
+    if (!media.length) {
+      profileCarousel.append(element("p", "connect-profile-carousel-empty", "No profile photos or videos are available yet."));
+      updateProfileCarousel();
+      return;
+    }
+    for (const item of media) {
+      const slide = element("div", "connect-profile-carousel-slide");
       if (item.media_type === "photo") {
         const image = document.createElement("img");
         image.src = item.signed_url;
         image.alt = `Profile photo for ${profile.alias}`;
         image.loading = "lazy";
-        dialogMedia.append(image);
+        slide.append(image);
       } else {
         const video = document.createElement("video");
         video.src = item.signed_url;
@@ -463,17 +500,117 @@
         video.preload = "metadata";
         video.playsInline = true;
         video.setAttribute("aria-label", `Profile video for ${profile.alias}`);
-        dialogMedia.append(video);
+        slide.append(video);
       }
+      profileCarousel.append(slide);
+    }
+    profileCarousel.scrollLeft = 0;
+    updateProfileCarousel();
+  }
+
+  async function openProfileDetail(profile, { updateHistory = true } = {}) {
+    state.activeProfile = profile;
+    state.messageProfile = profile;
+    document.body.classList.add("has-connect-profile");
+    profileDetail.hidden = false;
+    profileDetailName.textContent = profile.alias;
+    profileDetailLocation.textContent = profile.location || "Location not provided";
+    profileDetailStory.textContent = profile.adventure_story || "No adventure story provided.";
+    profileDetailKinks.replaceChildren();
+    if (profile.kinks.length) {
+      for (const kink of profile.kinks) profileDetailKinks.append(element("span", "", kink));
+    } else {
+      profileDetailKinks.append(element("p", "connect-empty", "No kinks have been listed."));
+    }
+    showNotice(profileDetailNotice, "Loading profile photos and videos…");
+    profileCarousel.replaceChildren(element("p", "connect-profile-carousel-empty", "Loading profile media…"));
+    state.profileSlideCount = 0;
+    updateProfileCarousel();
+    if (updateHistory) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("profile", profile.id);
+      window.history.pushState({ profileId: profile.id }, "", url);
+      state.profileNavigationPushed = true;
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    try {
+      const result = await request(`/api/connect/profiles/${encodeURIComponent(profile.id)}/media`);
+      if (!state.activeProfile || state.activeProfile.id !== profile.id) return;
+      renderProfileCarousel(result.media || [], profile);
+      showNotice(profileDetailNotice, "");
+    } catch (error) {
+      if (!state.activeProfile || state.activeProfile.id !== profile.id) return;
+      showNotice(profileDetailNotice, `Could not load profile media: ${error.message}`, "error");
+      throw error;
     }
   }
 
-  async function openProfileGallery(profile) {
-    dialogTitle.textContent = profile.alias;
-    dialogMedia.replaceChildren(element("p", "connect-empty", "Loading profile media…"));
-    profileDialog.showModal();
-    const result = await request(`/api/connect/profiles/${encodeURIComponent(profile.id)}/media`);
-    renderProfileGallery(result.media || [], profile);
+  async function syncProfileRoute() {
+    const profileId = new URLSearchParams(window.location.search).get("profile");
+    if (!profileId) {
+      state.activeProfile = null;
+      state.profileNavigationPushed = false;
+      document.body.classList.remove("has-connect-profile");
+      profileDetail.hidden = true;
+      return;
+    }
+    state.profileNavigationPushed = false;
+    const profile = state.profiles.find((item) => item.id === profileId);
+    if (!profile) {
+      state.activeProfile = null;
+      document.body.classList.add("has-connect-profile");
+      profileDetail.hidden = false;
+      profileDetailName.textContent = "Profile unavailable";
+      profileDetailLocation.textContent = "";
+      profileDetailStory.textContent = "";
+      profileDetailKinks.replaceChildren();
+      profileCarousel.replaceChildren(element("p", "connect-profile-carousel-empty", "This profile is not available."));
+      state.profileSlideCount = 0;
+      updateProfileCarousel();
+      showNotice(profileDetailNotice, "This profile is not available or is no longer public.", "error");
+      return;
+    }
+    try {
+      await openProfileDetail(profile, { updateHistory: false });
+    } catch {
+      // The detail view already presents the media-loading error.
+    }
+  }
+
+  function openMessageDialog(profile) {
+    state.messageProfile = profile;
+    messageProfileLabel.textContent = `Your request will be sent to the admin for ${profile.alias}.`;
+    messageForm.reset();
+    showNotice(messageNotice, "");
+    messageDialog.showModal();
+  }
+
+  async function verifyIntroductionReturn() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("introduction") !== "complete") return;
+    const reference = params.get("reference") || "";
+    if (!reference) {
+      showNotice(communityNotice, "Paystack did not return a payment reference. If you were charged, contact the site admin.", "error");
+      return;
+    }
+    showNotice(communityNotice, "Verifying your Paystack payment…");
+    try {
+      const result = await request("/api/connect/contact/verify", {
+        method: "POST",
+        body: { reference }
+      });
+      if (!result.verified) {
+        showNotice(communityNotice, "Payment is not confirmed yet. If you were charged, contact the site admin with your Paystack reference.", "error");
+        return;
+      }
+      const whatsappUrl = new URL(result.whatsapp_url);
+      if (whatsappUrl.protocol !== "https:" || whatsappUrl.hostname !== "wa.me") {
+        throw new Error("The admin WhatsApp redirect is invalid.");
+      }
+      window.location.replace(whatsappUrl.href);
+    } catch (error) {
+      showNotice(communityNotice, `Could not verify your introduction payment: ${error.message}`, "error");
+    }
   }
 
   signupForm.addEventListener("submit", async (event) => {
@@ -544,11 +681,11 @@
         method: "PATCH",
         body: {
           alias: String(profileForm.elements.alias.value || "").trim(),
+          location: String(profileForm.elements.location.value || "").trim(),
           adventure_story: String(profileForm.elements.adventure_story.value || "").trim(),
           kink_ids: selectedKinkIds(),
           consent_confirmed: profileForm.elements.consent_confirmed.checked,
-          is_visible: profileForm.elements.is_visible.checked,
-          whatsapp_number: String(profileForm.elements.whatsapp_number.value || "").trim()
+          is_visible: profileForm.elements.is_visible.checked
         }
       });
       await loadAccount();
@@ -624,6 +761,7 @@
       });
       showNotice(notice, "");
       await showAgeGatedContent();
+      await verifyIntroductionReturn();
     } catch (error) {
       showNotice(notice, `Could not continue: ${error.message}`, "error");
     } finally {
@@ -635,11 +773,67 @@
     event.preventDefault();
     renderProfiles();
   });
+  filters.elements.location.addEventListener("input", renderProfiles);
+  filters.elements.kink.addEventListener("change", renderProfiles);
   refreshButton.addEventListener("click", () => loadProfiles());
   document.querySelector("#connect-refresh-community").addEventListener("click", () => loadPosts());
-  dialogClose.addEventListener("click", () => profileDialog.close());
-  profileDialog.addEventListener("click", (event) => {
-    if (event.target === profileDialog) profileDialog.close();
+  profileCarousel.addEventListener("scroll", updateProfileCarousel, { passive: true });
+  profileCarouselPrevious.addEventListener("click", () => {
+    profileCarousel.scrollBy({ left: -profileCarousel.clientWidth, behavior: "smooth" });
+  });
+  profileCarouselNext.addEventListener("click", () => {
+    profileCarousel.scrollBy({ left: profileCarousel.clientWidth, behavior: "smooth" });
+  });
+  profileIntroButton.addEventListener("click", () => {
+    if (state.activeProfile) openMessageDialog(state.activeProfile);
+  });
+  profileBackButton.addEventListener("click", () => {
+    if (state.profileNavigationPushed) {
+      window.history.back();
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete("profile");
+    window.history.replaceState(null, "", url);
+    syncProfileRoute().catch((error) => {
+      showNotice(profileDetailNotice, `Could not return to profiles: ${error.message}`, "error");
+    });
+  });
+  window.addEventListener("popstate", () => {
+    syncProfileRoute().catch((error) => {
+      showNotice(profileDetailNotice, `Could not open this profile: ${error.message}`, "error");
+    });
+  });
+  messageClose.addEventListener("click", () => messageDialog.close());
+  messageDialog.addEventListener("click", (event) => {
+    if (event.target === messageDialog) messageDialog.close();
+  });
+  messageForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!state.messageProfile) {
+      showNotice(messageNotice, "Choose a profile before requesting an introduction.", "error");
+      return;
+    }
+    const button = messageForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    showNotice(messageNotice, "Preparing secure Paystack checkout…");
+    try {
+      const result = await request(
+        `/api/connect/contact/initialize`,
+        {
+          method: "POST",
+          body: {
+            profile_id: state.messageProfile.id,
+            email: String(messageForm.elements.email.value || "").trim()
+          }
+        }
+      );
+      window.location.assign(result.authorization_url);
+    } catch (error) {
+      showNotice(messageNotice, `Could not start checkout: ${error.message}`, "error");
+    } finally {
+      button.disabled = false;
+    }
   });
 
   const birthDateInput = signupForm.elements.date_of_birth;
@@ -661,6 +855,7 @@
     .then(async (result) => {
       if (result.confirmed) {
         await showAgeGatedContent();
+        await verifyIntroductionReturn();
         return;
       }
       ageGate.hidden = false;

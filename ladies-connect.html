@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css?v=20261213">
-    <link rel="stylesheet" href="ladies-connect.css?v=20261215">
+    <link rel="stylesheet" href="ladies-connect.css?v=20261214-paid-intros">
   </head>
   <body class="connect-page">
     <header class="nav-wrap">
@@ -55,12 +55,12 @@
           <div class="connect-container connect-hero-content">
             <p class="connect-kicker">SANDRA'S HOUSE OF SIN · 18+ ONLY</p>
               <h1>Meet the<br><em>ladies.</em></h1>
-              <p>Browse member-created profiles and adult community topics. Message the ladies directly through WhatsApp.</p>
+              <p>Browse member-created profiles and adult community topics. Paid introduction requests go to the House of Sin admin, who connects you on WhatsApp.</p>
             <div class="connect-hero-actions">
               <a class="button button-gold" href="#discover">Discover</a>
                 <a class="button button-outline" href="#community">Join the conversation</a>
             </div>
-            <span class="connect-privacy-note">Only aliases, kinks and adventure stories are public. Real names, exact ages and locations are never shown. Each lady chooses whether to share a WhatsApp contact.</span>
+            <span class="connect-privacy-note">Public profiles show an alias, city and state/region, selected kinks and an adventure story. Never share a street address or private contact details.</span>
           </div>
         </section>
 
@@ -131,15 +131,15 @@
                 <div id="connect-lady-tools" hidden>
                   <form class="connect-auth-card connect-profile-editor" id="connect-profile-form">
                     <h3>Your profile</h3>
-                    <p>Use an alias only. Do not include real names, exact locations, contact details or identifying clues in your adventure story.</p>
+                    <p>Use an alias only. Your city and state/region will be public. Do not include real names, street addresses, contact details or identifying clues in your story.</p>
                     <label>Public alias
                       <input name="alias" maxlength="80" minlength="2" required>
                     </label>
+                    <label>City and state/region (public; no street address)
+                      <input name="location" maxlength="120" autocomplete="address-level2">
+                    </label>
                     <label>Adventure story · what should someone expect?
                       <textarea name="adventure_story" maxlength="1000" rows="5"></textarea>
-                    </label>
-                    <label>WhatsApp number (international format, e.g. +2348012345678)
-                      <input name="whatsapp_number" type="tel" maxlength="20" autocomplete="tel">
                     </label>
                     <fieldset class="connect-kink-fieldset">
                       <legend>Choose your kinks</legend>
@@ -154,7 +154,7 @@
                       <span>Show my profile publicly.</span>
                     </label>
                     <button class="button button-gold" type="submit">Save my profile</button>
-                    <p class="connect-private-note">Your age and email remain private. Your WhatsApp number is only used when someone chooses to message you.</p>
+                    <p class="connect-private-note">Your age, email and phone number are not shown publicly. Men contact the admin after paying the introduction fee; the admin connects you manually.</p>
                   </form>
                   <section class="connect-member-media">
                     <h3>Profile media</h3>
@@ -192,10 +192,13 @@
             <div class="connect-section-heading">
               <p class="connect-kicker">MEMBER-CREATED PROFILES</p>
               <h2>Discover the <em>ladies.</em></h2>
-              <p>Profiles show an alias, selected kinks and an adventure story. Choose Message to open WhatsApp directly; no account is needed.</p>
+              <p>Profiles show an alias, city and state/region, selected kinks and an adventure story. Request an introduction for ₦5,000; after Paystack confirms payment, WhatsApp opens a message to the admin.</p>
             </div>
             <p class="connect-notice" id="connect-feed-notice" role="status" aria-live="polite"></p>
             <form class="connect-filters" id="connect-filters">
+              <label>Location
+                <input name="location" type="search" maxlength="120" placeholder="City or state/region">
+              </label>
               <label>Kink
                 <select name="kink"><option value="">All kinks</option></select>
               </label>
@@ -203,6 +206,38 @@
             </form>
             <div class="connect-profile-grid" id="connect-profile-grid"></div>
             <button class="button button-outline connect-refresh-button" id="connect-refresh" type="button">Refresh profiles</button>
+          </div>
+        </section>
+
+        <section class="connect-profile-detail" id="connect-profile-detail" hidden>
+          <div class="connect-container">
+            <button class="button button-outline connect-profile-back" id="connect-profile-back" type="button">← Back to profiles</button>
+            <div class="connect-profile-detail-layout">
+              <section class="connect-profile-carousel" aria-label="Profile photos and videos">
+                <div class="connect-profile-carousel-track" id="connect-profile-carousel-track" role="region" aria-label="Swipe through profile media"></div>
+                <div class="connect-profile-carousel-controls">
+                  <button class="button button-outline" id="connect-profile-previous" type="button" aria-label="Previous media">←</button>
+                  <span id="connect-profile-carousel-count" aria-live="polite">0 / 0</span>
+                  <button class="button button-outline" id="connect-profile-next" type="button" aria-label="Next media">→</button>
+                </div>
+              </section>
+              <section class="connect-profile-detail-copy" aria-labelledby="connect-profile-detail-name">
+                <p class="connect-kicker">HOUSE OF SIN · MEMBER PROFILE</p>
+                <h1 id="connect-profile-detail-name"></h1>
+                <p class="connect-profile-detail-location" id="connect-profile-detail-location"></p>
+                <div>
+                  <h2>Kinks</h2>
+                  <div class="connect-tags" id="connect-profile-detail-kinks"></div>
+                </div>
+                <div>
+                  <h2>Her adventure story</h2>
+                  <p class="connect-profile-detail-story" id="connect-profile-detail-story"></p>
+                </div>
+                <button class="button button-gold" id="connect-profile-request-intro" type="button">Request introduction · ₦5,000</button>
+                <p class="connect-private-note">After verified payment, WhatsApp opens a message to the admin, who connects you manually.</p>
+                <p class="connect-notice" id="connect-profile-notice" role="status" aria-live="polite"></p>
+              </section>
+            </div>
           </div>
         </section>
 
@@ -220,16 +255,23 @@
         </section>
       </div>
 
-      <dialog class="connect-profile-dialog" id="connect-profile-dialog" aria-labelledby="connect-dialog-title">
+      <dialog class="connect-dialog connect-message-dialog" id="connect-message-dialog" aria-labelledby="connect-message-title">
         <div class="connect-dialog-heading">
           <div>
-            <p class="connect-kicker">PROFILE GALLERY</p>
-            <h2 id="connect-dialog-title"></h2>
+            <p class="connect-kicker">PRIVATE INTRODUCTION</p>
+            <h2 id="connect-message-title">Request an introduction</h2>
           </div>
-          <button class="button button-outline" id="connect-dialog-close" type="button">Close</button>
+          <button class="button button-outline" id="connect-message-close" type="button">Close</button>
         </div>
-        <div class="connect-dialog-media" id="connect-dialog-media"></div>
-        <a class="button button-gold" id="connect-dialog-whatsapp" href="#" target="_blank" rel="noopener noreferrer" hidden>Message on WhatsApp</a>
+        <p id="connect-message-profile" class="connect-profile-bio"></p>
+        <form class="connect-auth-card" id="connect-message-form">
+          <label>Email for your Paystack receipt
+            <input name="email" type="email" maxlength="254" autocomplete="email" required>
+          </label>
+          <p class="connect-notice" id="connect-message-notice" role="status" aria-live="polite"></p>
+          <button class="button button-gold" id="connect-message-submit" type="submit">Pay ₦5,000 with Paystack</button>
+          <p class="connect-private-note">After Paystack confirms payment, you’ll be redirected to WhatsApp with a message addressed to the admin about this profile.</p>
+        </form>
       </dialog>
     </main>
 
@@ -242,6 +284,6 @@
     </footer>
 
     <script src="script.js?v=20261213"></script>
-    <script src="ladies-connect.js?v=20261214-house-of-sin"></script>
+    <script src="ladies-connect.js?v=20261214-paid-intros"></script>
   </body>
 </html>

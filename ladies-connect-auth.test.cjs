@@ -31,7 +31,6 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
   let authRequests = 0;
   let inviteCodeUsed = false;
   let savedProfile;
-  let savedContact;
   global.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.hostname === "127.0.0.1") return realFetch(input, options);
@@ -83,10 +82,6 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       }]);
     }
     if (url.pathname.endsWith("/connect_profile_interests")) return Response.json([]);
-    if (url.pathname.endsWith("/connect_contact_preferences")) {
-      if (options.method === "POST") savedContact = JSON.parse(options.body);
-      return Response.json([]);
-    }
     throw new Error(`Unexpected Supabase request: ${url.pathname}`);
   };
   const server = createServer();
@@ -195,10 +190,10 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       },
       body: JSON.stringify({
         alias: "New Orchid",
+        location: "Lagos, Nigeria",
         adventure_story: "A story written by its owner.",
         consent_confirmed: true,
         is_visible: true,
-        whatsapp_number: "+234 801 234 5678",
         kink_ids: []
       })
     });
@@ -207,17 +202,12 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
     assert.deepEqual(updatedProfile, { updated: true });
     assert.deepEqual(savedProfile, {
       display_name: "New Orchid",
-      location: "",
+      location: "Lagos, Nigeria",
       biography: "A story written by its owner.",
       moderation_status: "approved",
       is_visible: true,
       consent_confirmed: true,
       is_featured: false
-    });
-    assert.deepEqual(savedContact, {
-      user_id: userId,
-      whatsapp_enabled: true,
-      whatsapp_number: "2348012345678"
     });
 
     const invalidWhatsapp = await fetch(`${origin}/api/connect/me/profile`, {
@@ -229,10 +219,10 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       },
       body: JSON.stringify({
         alias: "Another Orchid",
+        location: "x".repeat(121),
         adventure_story: "",
         consent_confirmed: true,
         is_visible: true,
-        whatsapp_number: "not-a-number",
         kink_ids: []
       })
     });

@@ -1,6 +1,7 @@
 (() => {
   const interestList = document.querySelector("#connect-admin-interests");
   const interestForm = document.querySelector("#connect-admin-interest-form");
+  const settingsForm = document.querySelector("#connect-admin-settings-form");
   const refreshButton = document.querySelector("#connect-admin-refresh");
   const generateCodeButton = document.querySelector("#connect-admin-generate-code");
   const codeResult = document.querySelector("#connect-admin-code-result");
@@ -45,8 +46,12 @@
   async function loadConnectData() {
     showNotice("Loading Ladies Connect settings…");
     try {
-      const interests = await adminRequest("/api/admin/connect/interests");
+      const [interests, settings] = await Promise.all([
+        adminRequest("/api/admin/connect/interests"),
+        adminRequest("/api/admin/connect/settings")
+      ]);
       renderInterests(interests || []);
+      settingsForm.elements.admin_whatsapp_number.value = settings.admin_whatsapp_number || "";
       connectLoaded = true;
       showNotice("Ladies Connect settings loaded.", "success");
     } catch (error) {
@@ -64,6 +69,26 @@
       interestForm.reset();
       return loadConnectData();
     }).catch((error) => showNotice(`Could not add kink: ${error.message}`, "error"));
+  });
+
+  settingsForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = settingsForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await adminRequest("/api/admin/connect/settings", {
+        method: "PATCH",
+        body: {
+          admin_whatsapp_number: String(settingsForm.elements.admin_whatsapp_number.value || "").trim()
+        }
+      });
+      settingsForm.elements.admin_whatsapp_number.value = result.admin_whatsapp_number || "";
+      showNotice("Paid introduction contact settings saved.", "success");
+    } catch (error) {
+      showNotice(`Could not save contact settings: ${error.message}`, "error");
+    } finally {
+      button.disabled = false;
+    }
   });
 
   generateCodeButton.addEventListener("click", async () => {

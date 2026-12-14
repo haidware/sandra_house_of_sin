@@ -42,10 +42,9 @@ async function withServer(mockSupabase, run) {
   }
 }
 
-test("Ladies Connect returns consented public profiles and redirects Message to WhatsApp", async () => {
+test("Ladies Connect publishes city and region and does not message profile WhatsApp numbers directly", async () => {
   const supabaseCalls = [];
   let publicSelect = "";
-  let hasWhatsapp = true;
   await withServer(async (url, options) => {
     supabaseCalls.push(url.pathname);
     if (url.pathname.endsWith("/connect_members")) {
@@ -56,6 +55,7 @@ test("Ladies Connect returns consented public profiles and redirects Message to 
       return Response.json([{
         user_id: listingId,
         display_name: "Nova",
+        location: "Lagos, Nigeria",
         biography: "A bold adventure story.",
         is_featured: false,
         updated_at: "2026-01-01T00:00:00Z"
@@ -71,9 +71,6 @@ test("Ladies Connect returns consented public profiles and redirects Message to 
     }
     if (url.pathname.endsWith("/connect_profile_interests")) {
       return Response.json([{ user_id: listingId, connect_interests: { name: "Roleplay", is_active: true } }]);
-    }
-    if (url.pathname.endsWith("/connect_contact_preferences")) {
-      return Response.json(hasWhatsapp ? [{ user_id: listingId, whatsapp_number: "2348012345678" }] : []);
     }
     if (url.pathname.endsWith("/connect_interests")) {
       return Response.json([{ id: interestId, name: "Roleplay", sort_order: 10 }]);
@@ -104,6 +101,7 @@ test("Ladies Connect returns consented public profiles and redirects Message to 
     const result = await response.json();
     assert.equal(result.profiles.length, 1);
     assert.equal(result.profiles[0].alias, "Nova");
+    assert.equal(result.profiles[0].location, "Lagos, Nigeria");
     assert.equal(result.profiles[0].adventure_story, "A bold adventure story.");
     assert.deepEqual(result.profiles[0].kinks, ["Roleplay"]);
     assert.match(result.profiles[0].thumbnail_url, /temporary/);
@@ -114,34 +112,23 @@ test("Ladies Connect returns consented public profiles and redirects Message to 
       "id",
       "is_featured",
       "kinks",
+      "location",
       "thumbnail_url"
     ]);
-    for (const hiddenField of ["age", "location", "display_name", "biography", "real_name", "whatsapp_number"]) {
+    for (const hiddenField of ["age", "display_name", "biography", "real_name", "whatsapp_number"]) {
       assert.equal(Object.hasOwn(result.profiles[0], hiddenField), false);
     }
     assert.equal(result.profiles[0].can_message, true);
     assert.equal(publicSelect.includes("age"), false);
-    assert.equal(publicSelect.includes("location"), false);
+    assert.equal(publicSelect.includes("location"), true);
     assert.deepEqual(result.kinks, [{ id: interestId, name: "Roleplay", sort_order: 10 }]);
     assert.equal(Object.hasOwn(result, "admin_whatsapp_url"), false);
 
-    const message = await fetch(`${origin}/api/connect/profiles/${listingId}/message`, {
+    const directMessage = await fetch(`${origin}/api/connect/profiles/${listingId}/message`, {
       headers: { Cookie: cookie },
       redirect: "manual"
     });
-    assert.equal(message.status, 302);
-    const whatsappUrl = new URL(message.headers.get("location"));
-    assert.equal(whatsappUrl.href.startsWith("https://wa.me/2348012345678?"), true);
-    assert.match(whatsappUrl.searchParams.get("text"), /House of Sin/);
-
-    hasWhatsapp = false;
-    const profileWithoutWhatsapp = await fetch(`${origin}/api/connect/profiles`, { headers: { Cookie: cookie } });
-    assert.equal((await profileWithoutWhatsapp.json()).profiles[0].can_message, false);
-    const unavailableMessage = await fetch(`${origin}/api/connect/profiles/${listingId}/message`, {
-      headers: { Cookie: cookie },
-      redirect: "manual"
-    });
-    assert.equal(unavailableMessage.status, 404);
+    assert.equal(directMessage.status, 404);
   });
 });
 

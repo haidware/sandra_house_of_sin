@@ -88,7 +88,7 @@
 .connect-chat-message time { display: block; text-align: right; }
 .connect-chat-form { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 8px; }
 .connect-chat-heading h4 { margin: 0 auto 0 0; color: #f4f1e8; font-size: 18px; }
-.connect-filters { display: grid; grid-template-columns: minmax(240px,360px) auto; align-items: end; justify-content: start; gap: 12px; margin: 25px 0; }
+.connect-filters { display: grid; grid-template-columns: minmax(220px,1.2fr) minmax(180px,1fr) auto; align-items: end; justify-content: start; gap: 12px; margin: 25px 0; }
 .connect-filters label { display: grid; gap: 7px; color: #e8dfcf; font-size: 11px; }
 .connect-filters input, .connect-filters select { width: 100%; min-height: 46px; padding: 11px 12px; border: 1px solid rgba(255,255,255,.2); color: #fff; background: #0b0c0e; }
 .connect-filters select option { color: #fff; background: #111216; }
@@ -102,6 +102,7 @@
 .connect-featured { position: absolute; top: 14px; left: 14px; padding: 7px 10px; color: #1c170b; background: #d3b56f; font-size: 9px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .connect-profile-copy { display: grid; gap: 12px; padding: 20px; }
 .connect-profile-copy h3 { margin: 0; color: #f4f1e8; font-size: 30px; }
+.connect-profile-location { margin: -7px 0 0; color: rgba(255,255,255,.62); font-size: 11px; }
 .connect-profile-label { margin: 5px 0 -3px; color: #e2c77f; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .connect-profile-bio { margin: 0; color: rgba(255,255,255,.7); font-size: 13px; line-height: 1.7; white-space: pre-line; }
 .connect-tags { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -110,18 +111,41 @@
 .connect-card-actions .button { min-height: 40px; padding: 0 12px; font-size: 10px; }
 .connect-empty { grid-column: 1/-1; padding: 24px; border: 1px dashed rgba(255,255,255,.17); color: rgba(255,255,255,.6); text-align: center; }
 .connect-refresh-button { display: block; margin: 24px auto 0; }
+.connect-profile-detail { min-height: 100vh; padding: 112px 0 80px; background: radial-gradient(ellipse at 75% 15%,rgba(123,16,25,.15),transparent 40%),#0c0d10; }
+.connect-page.has-connect-profile #connect-content > :not(#connect-profile-detail) { display: none !important; }
+.connect-profile-back { margin-bottom: 22px; }
+.connect-profile-detail-layout { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(300px,.9fr); gap: clamp(24px,5vw,64px); align-items: start; }
+.connect-profile-carousel { min-width: 0; overflow: hidden; border: 1px solid rgba(211,181,111,.25); background: #070809; }
+.connect-profile-carousel-track { display: flex; width: 100%; aspect-ratio: 4 / 5; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x; }
+.connect-profile-carousel-track::-webkit-scrollbar { display: none; }
+.connect-profile-carousel-slide { position: relative; flex: 0 0 100%; min-width: 0; height: 100%; scroll-snap-align: start; }
+.connect-profile-carousel-slide img, .connect-profile-carousel-slide video { width: 100%; height: 100%; object-fit: contain; background: #050505; }
+.connect-profile-carousel-empty { display: grid; flex: 0 0 100%; place-items: center; padding: 24px; color: rgba(255,255,255,.5); text-align: center; }
+.connect-profile-carousel-controls { display: flex; align-items: center; justify-content: center; gap: 18px; min-height: 58px; padding: 8px; }
+.connect-profile-carousel-controls button { width: 40px; min-height: 40px; padding: 0; }
+.connect-profile-carousel-controls button:disabled { opacity: .35; cursor: default; }
+.connect-profile-carousel-controls span { min-width: 48px; color: rgba(255,255,255,.68); font-size: 11px; text-align: center; }
+.connect-profile-detail-copy { display: grid; gap: 24px; padding: clamp(20px,4vw,36px) 0; }
+.connect-profile-detail-copy > .connect-kicker { margin: 0; }
+.connect-profile-detail-copy h1 { margin: -18px 0 0; color: #f4f1e8; font-size: clamp(48px,7vw,82px); line-height: .95; overflow-wrap: anywhere; }
+.connect-profile-detail-copy h2 { margin: 0 0 10px; color: #e2c77f; font: 700 11px "Manrope",sans-serif; letter-spacing: .1em; text-transform: uppercase; }
+.connect-profile-detail-location { margin: -14px 0 0; color: rgba(255,255,255,.68); font-size: 13px; }
+.connect-profile-detail-story { margin: 0; color: rgba(255,255,255,.76); font-size: 14px; line-height: 1.8; white-space: pre-line; overflow-wrap: anywhere; }
+.connect-profile-detail-copy > .button { justify-self: start; }
 .connect-join-section { padding: 20px 0 100px; }
 .connect-join-panel { display: flex; align-items: center; justify-content: space-between; gap: 28px; padding: clamp(24px,5vw,46px); border: 1px solid rgba(211,181,111,.28); background: linear-gradient(145deg,#17171a,#111216); }
 .connect-join-panel > div { max-width: 720px; }
 .connect-join-panel h2 { font-size: clamp(38px,5vw,56px); }
 .connect-join-panel p:not(.connect-kicker) { margin-bottom: 0; }
 .connect-contact-unavailable { max-width: 290px; color: rgba(255,255,255,.6); font-size: 12px; line-height: 1.7; }
-.connect-profile-dialog { width: min(900px,calc(100% - 28px)); max-width: none; max-height: 90vh; overflow: auto; padding: clamp(18px,4vw,32px); border: 1px solid rgba(211,181,111,.4); color: #f4f1e8; background: #111216; }
-.connect-profile-dialog::backdrop { background: rgba(0,0,0,.82); }
+.connect-dialog { width: min(560px,calc(100% - 28px)); max-width: none; max-height: 90vh; overflow: auto; padding: clamp(18px,4vw,32px); border: 1px solid rgba(211,181,111,.4); color: #f4f1e8; background: #111216; }
+.connect-dialog::backdrop { background: rgba(0,0,0,.82); }
+.connect-message-dialog { width: min(560px,calc(100% - 28px)); }
+.connect-message-dialog > .connect-profile-bio { margin: 0 0 18px; }
+.connect-message-dialog .connect-auth-card { gap: 14px; }
+.connect-message-dialog .connect-auth-card input { color-scheme: dark; }
 .connect-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
 .connect-dialog-heading h2 { margin: 0; font-size: 36px; }
-.connect-dialog-media { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: 12px; margin-bottom: 20px; }
-.connect-dialog-media img, .connect-dialog-media video { width: 100%; max-height: 65vh; object-fit: contain; background: #050505; }
 .connect-auth-page #connect-content > :not(#join) { display: none !important; }
 .connect-auth-page .connect-age-gate { background: radial-gradient(ellipse at 70% 20%,rgba(150,0,18,.2),transparent 42%),#090909; }
 .connect-auth-page .connect-age-panel { border-color: rgba(207,24,44,.48); background: linear-gradient(145deg,#191416,#101010); }
@@ -170,6 +194,10 @@
 .connect-page.has-connect-account .nav-links a[href*="auth=login"] { display: none; }
 @media (max-width: 700px) {
   .connect-filters { grid-template-columns: 1fr; }
+  .connect-profile-detail { padding-top: 96px; }
+  .connect-profile-detail-layout { grid-template-columns: 1fr; }
+  .connect-profile-carousel-track { aspect-ratio: 4 / 4.7; }
+  .connect-profile-detail-copy { padding-top: 0; }
   .connect-hero { min-height: 520px; background-position: 58% center; }
   .connect-hero-shade { background: linear-gradient(90deg,rgba(6,6,7,.9),rgba(8,7,8,.55)),linear-gradient(0deg,#0c0d10,transparent 45%); }
   .connect-profile-media { height: 400px; }

@@ -600,30 +600,14 @@ body.inner-page { background: #090a0d; color: #f4f1e8; }
 .brand-intro-image {
   position: relative;
   display: flex;
+  align-items: center;
   justify-content: center;
   margin: 0;
   overflow: hidden;
-  background: #1b1114;
+  background: radial-gradient(ellipse at center, rgba(125, 10, 30, .34), rgba(27, 17, 20, .9) 54%, #090809);
   border: 1px solid rgba(211,181,111,.32);
 }
-.brand-intro-image::after {
-  position: absolute;
-  inset: 65% 0 0;
-  content: "";
-  background: linear-gradient(0deg, rgba(0,0,0,.78), transparent);
-  pointer-events: none;
-}
-.brand-intro-image img { width: min(100%, 560px); height: auto; object-fit: contain; }
-.brand-intro-image figcaption {
-  position: absolute;
-  z-index: 1;
-  left: 28px;
-  bottom: 24px;
-  color: #fff;
-  font-size: 12px;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-}
+.brand-intro-image img { display: block; width: min(100%, 1080px); height: auto; object-fit: contain; }
 .brand-intro-copy {
   display: grid;
   grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
@@ -637,11 +621,6 @@ body.inner-page { background: #090a0d; color: #f4f1e8; }
 .brand-intro-description p { margin: 0 0 18px; }
 .brand-intro-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
 .brand-intro-actions .button { min-height: 46px; padding: 0 16px; }
-.brand-expectations { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; padding: 20px 0 12px; }
-.brand-expectations article { padding: 26px 0; border-top: 1px solid rgba(211,181,111,.5); }
-.brand-expectations article > span { color: #d3b56f; font: 24px "Italiana", serif; }
-.brand-expectations h3 { margin: 16px 0 8px; font: 26px "Italiana", serif; }
-.brand-expectations p { max-width: 340px; margin: 0; color: rgba(255,255,255,.7); font-size: 14px; line-height: 1.75; }
 .home-events { padding-top: 94px; }
 .home-events .home-section-heading h2 { font: 400 clamp(46px, 5vw, 68px)/.96 "Italiana", serif; }
 .party-calendar-wrap { overflow-x: auto; border: 1px solid rgba(255,255,255,.14); background: #121317; }
@@ -680,11 +659,7 @@ body.inner-page { background: #090a0d; color: #f4f1e8; }
 @media (max-width: 700px) {
   .brand-intro { padding-top: 78px; }
   .brand-intro-heading h1 { margin-bottom: 30px; }
-  .brand-intro-image img { width: min(100%, 420px); }
-  .brand-intro-image figcaption { left: 16px; bottom: 16px; font-size: 10px; }
   .brand-intro-copy { grid-template-columns: 1fr; gap: 20px; padding: 58px 0 28px; }
-  .brand-expectations { grid-template-columns: 1fr; gap: 0; }
-  .brand-expectations article { padding: 22px 0; }
   .home-events { padding-top: 68px; }
   .party-calendar { min-width: 680px; }
   #hotel-booking-link { margin: 10px 0 0; }

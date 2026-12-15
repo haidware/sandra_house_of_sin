@@ -427,18 +427,22 @@
   }
 
   async function uploadMemberMedia() {
-    if (!requireMemberAction("Sign in to manage profile media.")) return;
+    if (!requireMemberAction("Sign in to manage profile media.")) return false;
     if (!state.account || state.account.member.member_type !== "lady") {
       throw new Error("Only lady accounts can upload profile media.");
     }
     const photos = document.querySelector("#connect-photo-upload");
     const video = document.querySelector("#connect-video-upload");
     const confirmed = document.querySelector("#connect-media-confirmed");
+    if (!photos.files.length && !video.files.length) {
+      showNotice(accountNotice, "Select a photo or video to upload.", "error");
+      return false;
+    }
     if ((photos.files.length || video.files.length) && !confirmed.checked) {
       showNotice(accountNotice, "Check the privacy confirmation before uploading your media.", "error");
       confirmed.focus({ preventScroll: true });
       confirmed.scrollIntoView({ behavior: "smooth", block: "center" });
-      return;
+      return false;
     }
     const videoTypes = {
       "video/mp4": "mp4",
@@ -478,8 +482,13 @@
     photos.value = "";
     video.value = "";
     confirmed.checked = false;
-    await loadMemberProfile();
-    showNotice(accountNotice, "Your profile media was uploaded.", "success");
+    showNotice(accountNotice, "Your profile media was uploaded successfully.", "success");
+    try {
+      await loadMemberProfile();
+    } catch (error) {
+      showNotice(accountNotice, `Media uploaded, but the profile media list could not refresh: ${error.message}`, "error");
+    }
+    return true;
   }
 
   function updateProfileCarousel() {
@@ -840,14 +849,30 @@
     }
   });
 
-  document.querySelector("#connect-upload-media").addEventListener("click", () => {
+  document.querySelector("#connect-upload-media").addEventListener("click", async () => {
     const button = document.querySelector("#connect-upload-media");
+    const idleLabel = button.textContent;
     button.disabled = true;
-    uploadMemberMedia().catch((error) => {
+    button.textContent = "Uploading…";
+    button.setAttribute("aria-busy", "true");
+    showNotice(accountNotice, "Uploading selected media…");
+    let uploaded = false;
+    try {
+      uploaded = await uploadMemberMedia();
+    } catch (error) {
       showNotice(accountNotice, `Could not upload media: ${error.message}`, "error");
-    }).finally(() => {
+    }
+    button.removeAttribute("aria-busy");
+    if (uploaded) {
+      button.textContent = "Upload successful";
+      window.setTimeout(() => {
+        button.textContent = idleLabel;
+        button.disabled = false;
+      }, 1800);
+    } else {
+      button.textContent = idleLabel;
       button.disabled = false;
-    });
+    }
   });
 
   ageForm.addEventListener("submit", async (event) => {

@@ -435,6 +435,22 @@
     if ((photos.files.length || video.files.length) && !confirmed.checked) {
       throw new Error("Confirm that the selected media cannot identify you.");
     }
+    const videoFile = video.files[0];
+    let videoContentType;
+    if (videoFile) {
+      const videoTypes = {
+        "video/mp4": "mp4",
+        "video/webm": "webm",
+        "video/quicktime": "mov"
+      };
+      const extension = videoFile.name.split(".").pop().toLowerCase();
+      videoContentType = videoTypes[videoFile.type]
+        ? videoFile.type
+        : videoFile.type === "" && extension === "mov" ? "video/quicktime" : null;
+      if (!videoContentType || videoFile.size > 50 * 1024 * 1024) {
+        throw new Error("Choose an MP4, WebM, or iPhone MOV video no larger than 50 MB.");
+      }
+    }
     for (const file of photos.files) {
       const blob = await preparePrivatePhoto(file);
       await request("/api/connect/me/media?type=photo", {
@@ -443,15 +459,11 @@
         body: blob
       });
     }
-    if (video.files.length) {
-      const file = video.files[0];
-      if (!["video/mp4", "video/webm"].includes(file.type) || file.size > 50 * 1024 * 1024) {
-        throw new Error("Choose an MP4 or WebM video no larger than 50 MB.");
-      }
+    if (videoFile) {
       await request("/api/connect/me/media?type=intro_video", {
         method: "POST",
-        headers: { "Content-Type": file.type },
-        body: file
+        headers: { "Content-Type": videoContentType },
+        body: videoFile
       });
     }
     photos.value = "";

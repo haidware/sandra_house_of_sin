@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css?v=20261213">
-    <link rel="stylesheet" href="ladies-connect.css?v=20261214-gallery-modal-fix">
+    <link rel="stylesheet" href="ladies-connect.css?v=20261215-full-profile-story">
   </head>
   <body class="connect-page">
     <header class="nav-wrap">
@@ -153,8 +153,8 @@
                     <label>Non-identifying photos (WebP, up to 10 MB each)
                       <input id="connect-photo-upload" type="file" accept="image/webp" multiple>
                     </label>
-                    <label>Non-identifying video (MP4 with H.264 or WebM; remove audio and metadata first)
-                      <input id="connect-video-upload" type="file" accept="video/mp4,video/webm">
+                    <label>Non-identifying video (MP4 with H.264, WebM, or iPhone MOV; MP4/H.264 has the widest playback support)
+                      <input id="connect-video-upload" type="file" accept="video/mp4,video/webm,video/quicktime,.mov">
                     </label>
                     <label class="connect-auth-check">
                       <input id="connect-media-confirmed" type="checkbox">
@@ -292,6 +292,6 @@
     </footer>
 
     <script src="script.js?v=20261213"></script>
-    <script src="ladies-connect.js?v=20261214-gallery-modal-fix"></script>
+    <script src="ladies-connect.js?v=20261215-video-upload-fix"></script>
   </body>
 </html>

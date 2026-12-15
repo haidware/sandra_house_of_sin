@@ -423,6 +423,7 @@ function storagePublicUrl(config, objectPath) {
 }
 
 async function uploadStorageObject(config, objectPath, contentType, buffer, bucket = "sandra-site-media") {
+  const mediaLabel = bucket === "ladies-connect-media" ? "profile media" : "image";
   let response;
   try {
     response = await fetch(storageObjectUrl(config, objectPath, bucket), {
@@ -436,11 +437,10 @@ async function uploadStorageObject(config, objectPath, contentType, buffer, buck
       body: buffer
     });
   } catch {
-    throw new HttpError(502, "Could not upload the image to Supabase.");
+    throw new HttpError(502, `Could not upload the ${mediaLabel} to Supabase.`);
   }
   if (!response.ok) {
     const message = await response.text();
-    const mediaLabel = bucket === "ladies-connect-media" ? "profile media" : "image";
     console.error(`Supabase ${mediaLabel} upload failed (${response.status}): ${message.slice(0, 300)}`);
     throw new HttpError(502, `${mediaLabel} upload failed (${response.status}).`);
   }
@@ -1336,10 +1336,10 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     const mediaConfig = mediaType === "photo"
       ? { extensions: { "image/webp": "webp" }, maximumBytes: 10 * 1024 * 1024 }
       : mediaType === "intro_video"
-        ? { extensions: { "video/mp4": "mp4", "video/webm": "webm" }, maximumBytes: 50 * 1024 * 1024 }
+        ? { extensions: { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" }, maximumBytes: 50 * 1024 * 1024 }
         : null;
     if (!mediaConfig || !mediaConfig.extensions[contentType]) {
-      throw new HttpError(415, "Upload a metadata-stripped WebP photo or a non-identifying MP4/WebM video.");
+      throw new HttpError(415, "Upload a metadata-stripped WebP photo or a non-identifying MP4, WebM, or MOV video.");
     }
     const mediaQuery = new URLSearchParams({
       user_id: `eq.${account.member.user_id}`,

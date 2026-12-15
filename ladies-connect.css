@@ -130,7 +130,7 @@
 .connect-profile-location-row { display: flex; align-items: center; gap: 8px; min-height: 36px; color: rgba(255,255,255,.9); font-size: 16px; }
 .connect-profile-location-row svg { width: 20px; height: 20px; flex: 0 0 20px; fill: none; stroke: #e2c77f; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
 .connect-profile-location-row span { overflow-wrap: anywhere; }
-.connect-profile-story-preview { display: -webkit-box; margin: 4px 0 12px; overflow: hidden; color: rgba(255,255,255,.9); font-size: 17px; line-height: 1.65; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.connect-profile-story-preview { margin: 4px 0 12px; color: rgba(255,255,255,.9); font-size: 17px; line-height: 1.65; white-space: pre-line; overflow-wrap: anywhere; }
 .connect-profile-kinks-summary { display: grid; gap: 8px; margin: 4px 0 14px; }
 .connect-profile-kinks-summary .connect-profile-label { margin: 0; }
 .connect-profile-content > .connect-private-note { margin: 4px 0 14px; }

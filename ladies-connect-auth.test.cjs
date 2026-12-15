@@ -31,10 +31,20 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
   let authRequests = 0;
   let inviteCodeUsed = false;
   let savedProfile;
+  let uploadedVideoContentType;
+  let savedMedia;
   global.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.hostname === "127.0.0.1") return realFetch(input, options);
     if (url.hostname !== "supabase.test") throw new Error(`Unexpected request: ${url.href}`);
+    if (url.pathname.includes("/storage/v1/object/sign/ladies-connect-media/")) {
+      const objectPath = url.pathname.split("/storage/v1/object/sign/ladies-connect-media/")[1];
+      return Response.json({ signedURL: `/storage/v1/object/sign/ladies-connect-media/${objectPath}?token=temporary` });
+    }
+    if (url.pathname.includes("/storage/v1/object/ladies-connect-media/") && options.method === "POST") {
+      uploadedVideoContentType = options.headers["Content-Type"];
+      return Response.json({ Key: url.pathname });
+    }
     if (url.pathname === "/auth/v1/signup") {
       authRequests += 1;
       assert.equal(options.headers.apikey, "anon-key-for-connect-test");
@@ -82,6 +92,23 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       }]);
     }
     if (url.pathname.endsWith("/connect_profile_interests")) return Response.json([]);
+    if (url.pathname.endsWith("/connect_media")) {
+      if (options.method === "POST") {
+        savedMedia = {
+          id: "video-id",
+          user_id: userId,
+          media_type: JSON.parse(options.body).media_type,
+          moderation_status: "approved",
+          object_path: JSON.parse(options.body).object_path,
+          created_at: "2026-01-01T00:00:00Z"
+        };
+        return Response.json([savedMedia]);
+      }
+      if (url.searchParams.get("select") === "id") {
+        return Response.json(savedMedia ? [{ id: savedMedia.id }] : []);
+      }
+      return Response.json(savedMedia ? [savedMedia] : []);
+    }
     throw new Error(`Unexpected Supabase request: ${url.pathname}`);
   };
   const server = createServer();
@@ -228,6 +255,29 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
     });
     assert.equal(invalidWhatsapp.status, 400);
     assert.equal(savedProfile.display_name, "New Orchid");
+
+    const videoUpload = await fetch(`${origin}/api/connect/me/media?type=intro_video`, {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        Cookie: `${ageCookie}; ${sessionCookie}`,
+        "Content-Type": "video/quicktime"
+      },
+      body: new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])
+    });
+    assert.equal(videoUpload.status, 201, await videoUpload.text());
+    assert.equal(uploadedVideoContentType, "video/quicktime");
+    assert.equal(savedMedia.media_type, "intro_video");
+    assert.match(savedMedia.object_path, /\.mov$/);
+
+    const memberProfile = await fetch(`${origin}/api/connect/me`, {
+      headers: { Cookie: `${ageCookie}; ${sessionCookie}` }
+    });
+    assert.equal(memberProfile.status, 200);
+    const memberMedia = await memberProfile.json();
+    assert.equal(memberMedia.media.length, 1);
+    assert.equal(memberMedia.media[0].media_type, "intro_video");
+    assert.match(memberMedia.media[0].signed_url, /storage\/v1\/object\/sign\/ladies-connect-media/);
   } finally {
     global.fetch = realFetch;
     for (const [name, value] of Object.entries(savedEnv)) {

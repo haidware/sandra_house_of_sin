@@ -20,7 +20,7 @@
 .connect-section-heading { max-width: 730px; margin-bottom: 32px; }
 .community-page .connect-section-heading h1 { margin: 0 0 15px; font-size: clamp(44px,6vw,66px); line-height: .95; }
 .connect-section-heading h2 { margin: 0 0 15px; font-size: clamp(44px,6vw,66px); line-height: .95; }
-.connect-section-heading > p:last-child { color: rgba(255,255,255,.72); line-height: 1.8; }
+.connect-section-heading > p:last-child { color: rgba(255,255,255,.76); font-size: 18px; line-height: 1.8; }
 .connect-auth-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,300px),1fr)); gap: 16px; }
 .connect-auth-card { display: grid; align-content: start; gap: 14px; padding: clamp(20px,4vw,30px); border: 1px solid rgba(211,181,111,.25); background: #151619; }
 .connect-auth-card h3, .connect-member-dashboard h3, .connect-member-media h3 { margin: 0; color: #f4f1e8; font-size: 30px; }
@@ -91,14 +91,14 @@
 .connect-profile-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,280px),1fr)); gap: 18px; }
 .connect-profile-card { position: relative; min-width: 0; overflow: hidden; border: 1px solid rgba(211,181,111,.24); background: #151619; transition: transform .18s ease,border-color .2s; }
 .connect-profile-card:hover { transform: translateY(-3px); border-color: rgba(211,181,111,.72); }
-.connect-featured { width: fit-content; padding: 7px 10px; color: #1c170b; background: #d3b56f; font-size: 9px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.connect-featured { width: fit-content; padding: 7px 10px; color: #1c170b; background: #d3b56f; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .connect-profile-copy { display: grid; gap: 12px; padding: 20px; }
 .connect-profile-copy h3 { margin: 0; color: #f4f1e8; font-size: 30px; }
-.connect-profile-location { margin: -7px 0 0; color: rgba(255,255,255,.62); font-size: 11px; }
-.connect-profile-label { margin: 5px 0 -3px; color: #e2c77f; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.connect-profile-bio { margin: 0; color: rgba(255,255,255,.7); font-size: 13px; line-height: 1.7; white-space: pre-line; }
+.connect-profile-location { margin: -7px 0 0; color: rgba(255,255,255,.76); font-size: 14px; }
+.connect-profile-label { margin: 5px 0 -3px; color: #e2c77f; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.connect-profile-bio { margin: 0; color: rgba(255,255,255,.8); font-size: 16px; line-height: 1.7; white-space: pre-line; }
 .connect-tags { display: flex; flex-wrap: wrap; gap: 7px; }
-.connect-tags span { padding: 7px 9px; border: 1px solid rgba(255,255,255,.17); color: rgba(255,255,255,.75); font-size: 10px; }
+.connect-tags span { padding: 8px 10px; border: 1px solid rgba(255,255,255,.2); color: rgba(255,255,255,.84); font-size: 13px; }
 .connect-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 5px; }
 .connect-card-actions .button { min-height: 40px; padding: 0 12px; font-size: 10px; }
 .connect-card-actions .connect-profile-view { flex: 1 1 0; }
@@ -127,10 +127,10 @@
 .connect-profile-cover-actions > .connect-share-button { width: 44px; min-width: 44px; min-height: 44px; }
 .connect-profile-cover-actions > .button-gold { flex: 0 0 auto; }
 .connect-profile-content { padding-top: 14px; }
-.connect-profile-location-row { display: flex; align-items: center; gap: 8px; min-height: 36px; color: rgba(255,255,255,.83); font-size: 13px; }
+.connect-profile-location-row { display: flex; align-items: center; gap: 8px; min-height: 36px; color: rgba(255,255,255,.9); font-size: 16px; }
 .connect-profile-location-row svg { width: 20px; height: 20px; flex: 0 0 20px; fill: none; stroke: #e2c77f; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
 .connect-profile-location-row span { overflow-wrap: anywhere; }
-.connect-profile-story-preview { display: -webkit-box; margin: 4px 0 12px; overflow: hidden; color: rgba(255,255,255,.82); font-size: 14px; line-height: 1.6; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.connect-profile-story-preview { display: -webkit-box; margin: 4px 0 12px; overflow: hidden; color: rgba(255,255,255,.9); font-size: 17px; line-height: 1.65; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .connect-profile-kinks-summary { display: grid; gap: 8px; margin: 4px 0 14px; }
 .connect-profile-kinks-summary .connect-profile-label { margin: 0; }
 .connect-profile-content > .connect-private-note { margin: 4px 0 14px; }
@@ -143,7 +143,7 @@
 .connect-profile-gallery-item img, .connect-profile-gallery-item video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .connect-profile-gallery-item .connect-video-error { display: grid; height: 100%; place-items: center; text-align: center; }
 .connect-profile-gallery-play { position: absolute; right: 8px; bottom: 8px; padding: 5px 8px; border-radius: 20px; color: #fff; background: rgba(0,0,0,.68); font-size: 9px; }
-.connect-profile-detail-story { margin: 18px 0; color: rgba(255,255,255,.78); font-size: 14px; line-height: 1.8; white-space: pre-line; overflow-wrap: anywhere; }
+.connect-profile-detail-story { margin: 18px 0; color: rgba(255,255,255,.88); font-size: 17px; line-height: 1.8; white-space: pre-line; overflow-wrap: anywhere; }
 .connect-profile-carousel { min-width: 0; overflow: hidden; border: 1px solid rgba(211,181,111,.25); background: #070809; }
 .connect-profile-carousel-track { display: flex; width: 100%; max-height: 72vh; aspect-ratio: 4 / 5; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x; }
 .connect-profile-carousel-track::-webkit-scrollbar { display: none; }

@@ -160,7 +160,7 @@ test("public profile media URLs include the Supabase storage API path", async ()
   });
 });
 
-test("admin generates single-use signup codes and cannot access member moderation", async () => {
+test("admin generates single-use signup codes and can load sister profiles", async () => {
   let insertedCodeHash;
   let supabaseCalls = 0;
   await withServer(async (url, options) => {
@@ -169,6 +169,7 @@ test("admin generates single-use signup codes and cannot access member moderatio
       insertedCodeHash = JSON.parse(options.body).code_hash;
       return Response.json(null);
     }
+    if (url.pathname.endsWith("/connect_members")) return Response.json([]);
     throw new Error(`Unexpected Supabase request: ${url.pathname} ${options.method || "GET"}`);
   }, async (origin) => {
     const login = await fetch(`${origin}/api/admin/login`, {
@@ -189,8 +190,9 @@ test("admin generates single-use signup codes and cannot access member moderatio
     assert.match(code, /^[A-Za-z0-9_-]{32}$/);
     assert.equal(insertedCodeHash, crypto.createHash("sha256").update(code).digest("hex"));
 
-    const forbiddenModeration = await fetch(`${origin}/api/admin/connect/members`, { headers });
-    assert.equal(forbiddenModeration.status, 404);
-    assert.equal(supabaseCalls, 1);
+    const members = await fetch(`${origin}/api/admin/connect/members`, { headers });
+    assert.equal(members.status, 200);
+    assert.deepEqual(await members.json(), []);
+    assert.equal(supabaseCalls, 2);
   });
 });

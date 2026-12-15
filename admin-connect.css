@@ -5,6 +5,14 @@
 .ladies-admin-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
 .ladies-admin-members, .ladies-admin-create, .ladies-admin-settings { grid-column: 1 / -1; }
 .connect-admin-list { display: grid; gap: 14px; margin-top: 16px; }
+.connect-admin-member-card { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 18px; border: 1px solid rgba(211,181,111,.23); background: #141518; }
+.connect-admin-member-details { min-width: 0; }
+.connect-admin-member-details h3 { margin: 0 0 6px; color: #f4f1e8; font: 25px "Italiana",serif; overflow-wrap: anywhere; }
+.connect-admin-member-details p { margin: 0; color: rgba(255,255,255,.62); font-size: 11px; line-height: 1.6; }
+.connect-admin-member-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+.connect-admin-member-actions .button { min-height: 36px; padding: 0 12px; font-size: 10px; }
+.connect-admin-member-actions .connect-admin-delete { border-color: rgba(255,113,113,.55); color: #ff9a9a; }
+.connect-admin-member-actions .connect-admin-delete:hover { background: rgba(255,113,113,.12); }
 .connect-admin-card { padding: 18px; border: 1px solid rgba(211,181,111,.23); background: #141518; color: #f4f1e8; }
 .connect-admin-card h3 { margin: 0 0 8px; color: #f4f1e8; font: 25px "Italiana",serif; }
 .connect-admin-card h4 { margin: 22px 0 8px; color: #e7c879; font: 22px "Italiana",serif; }
@@ -60,4 +68,6 @@
   .connect-admin-profile-form { grid-template-columns: 1fr; }
   .connect-admin-wide { grid-column: auto; }
   .connect-admin-interest-form, .connect-admin-upload-grid, .connect-admin-settings-form { grid-template-columns: 1fr; }
+  .connect-admin-member-card { align-items: start; flex-direction: column; }
+  .connect-admin-member-actions { justify-content: start; }
 }

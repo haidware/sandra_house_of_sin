@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=20261211">
   <link rel="stylesheet" href="admin.css?v=20261206">
-  <link rel="stylesheet" href="admin-connect.css?v=20261214-paid-intros">
+  <link rel="stylesheet" href="admin-connect.css?v=20261215-member-controls">
 </head>
 <body class="inner-page admin-page">
   <header class="nav-wrap">
@@ -173,11 +173,16 @@
           <div>
             <p class="kicker">LADIES CONNECT SETTINGS</p>
             <h2>Ladies <em>Connect</em></h2>
-            <p>Manage available kinks, lady signup codes and the admin WhatsApp number used for paid introduction requests. Ladies manage their own profiles, media and topics.</p>
+            <p>Manage sister profile visibility, lady signup codes, available kinks and the admin WhatsApp number used for paid introductions. Ladies manage their own profile content, media and topics.</p>
           </div>
           <button class="button button-outline" id="connect-admin-refresh" type="button">Refresh</button>
         </div>
         <div class="ladies-admin-grid">
+          <section class="admin-list-panel ladies-admin-members">
+            <div class="admin-list-heading"><h2>Sister profiles</h2></div>
+            <p class="admin-empty">Hide a profile to remove it from discovery, or permanently delete the sister’s account and profile.</p>
+            <div id="connect-admin-members" class="connect-admin-list"></div>
+          </section>
           <section class="admin-list-panel ladies-admin-settings">
             <div class="admin-list-heading"><h2>Paid introductions</h2></div>
             <p class="admin-empty">Set the admin’s WhatsApp number in international format. Each verified ₦5,000 payment opens a prefilled message about the selected profile. Leave blank to pause requests.</p>
@@ -209,6 +214,6 @@
   </main>
   <script src="admin.js?v=20261206"></script>
   <script src="admin-tickets.js?v=20261211"></script>
-  <script src="admin-connect.js?v=20261214-paid-intros"></script>
+  <script src="admin-connect.js?v=20261215-member-controls"></script>
 </body>
 </html>

@@ -467,6 +467,23 @@ async function deleteStorageObjects(config, bucket, objectPaths) {
   }
 }
 
+async function deleteConnectAuthUser(config, userId) {
+  let response;
+  try {
+    response = await fetch(`${config.supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+      headers: supabaseHeaders(config)
+    });
+  } catch {
+    throw new HttpError(502, "Could not reach Supabase to delete the member account.");
+  }
+  if (!response.ok) {
+    const message = await response.text();
+    console.error(`Supabase member account deletion failed (${response.status}): ${message.slice(0, 300)}`);
+    throw new HttpError(502, `Member account deletion failed (${response.status}).`);
+  }
+}
+
 async function deleteStorageObject(config, objectPath) {
   return deleteStorageObjects(config, "sandra-site-media", [objectPath]);
 }
@@ -1571,7 +1588,9 @@ async function handleConnectAdminApi(pathname, request, response, config) {
   const allowedAdminPath = pathname === "/api/admin/connect/interests"
     || /^\/api\/admin\/connect\/interests\/[0-9a-f-]{36}$/i.test(pathname)
     || pathname === "/api/admin/connect/signup-codes"
-    || pathname === "/api/admin/connect/settings";
+    || pathname === "/api/admin/connect/settings"
+    || pathname === "/api/admin/connect/members"
+    || /^\/api\/admin\/connect\/profiles\/[0-9a-f-]{36}(?:\/visibility)?$/i.test(pathname);
   if (!allowedAdminPath) throw new HttpError(404, "Ladies Connect admin endpoint not found.");
 
   if (pathname === "/api/admin/connect/settings" && request.method === "GET") {
@@ -1907,36 +1926,18 @@ async function handleConnectAdminApi(pathname, request, response, config) {
   }
 
   if (pathname === "/api/admin/connect/members" && request.method === "GET") {
-    const members = await supabaseRequest(config, "connect_members?member_type=eq.lady&select=user_id,member_type,date_of_birth,status,age_verified,created_at,reviewed_at&order=created_at.desc&limit=100");
+    const members = await supabaseRequest(config, "connect_members?member_type=eq.lady&select=user_id,status&order=created_at.desc&limit=100");
     if (!members || !members.length) {
       sendJson(response, 200, []);
       return true;
     }
     const memberIds = members.map((member) => member.user_id);
     const ids = `in.(${memberIds.join(",")})`;
-    const [profiles, media, profileInterests] = await Promise.all([
-      supabaseRequest(config, `connect_profiles?user_id=${encodeURIComponent(ids)}&select=user_id,display_name,biography,moderation_status,is_visible,is_featured,consent_confirmed,updated_at`),
-      supabaseRequest(config, `connect_media?user_id=${encodeURIComponent(ids)}&select=id,user_id,media_type,object_path,moderation_status,created_at&order=created_at.desc`),
-      supabaseRequest(config, `connect_profile_interests?user_id=${encodeURIComponent(ids)}&select=user_id,interest_id,connect_interests(name)`)
-    ]);
+    const profiles = await supabaseRequest(config, `connect_profiles?user_id=${encodeURIComponent(ids)}&select=user_id,display_name,moderation_status,is_visible,is_featured,consent_confirmed`);
     const profileById = new Map((profiles || []).map((profile) => [profile.user_id, profile]));
-    const mediaByMember = new Map();
-    for (const item of media || []) {
-      const current = mediaByMember.get(item.user_id) || [];
-      current.push({ ...item, preview_url: "" });
-      mediaByMember.set(item.user_id, current);
-    }
-    const interestsByMember = new Map();
-    for (const item of profileInterests || []) {
-      const current = interestsByMember.get(item.user_id) || [];
-      if (item.connect_interests && item.connect_interests.name) current.push(item.connect_interests.name);
-      interestsByMember.set(item.user_id, current);
-    }
     sendJson(response, 200, members.map((member) => ({
       ...member,
-      profile: profileById.get(member.user_id) || null,
-      media: mediaByMember.get(member.user_id) || [],
-      interests: interestsByMember.get(member.user_id) || []
+      profile: profileById.get(member.user_id) || null
     })));
     return true;
   }
@@ -2033,6 +2034,82 @@ async function handleConnectAdminApi(pathname, request, response, config) {
   }
 
   const profileMatch = pathname.match(/^\/api\/admin\/connect\/profiles\/([^/]+)$/);
+  const visibilityMatch = pathname.match(/^\/api\/admin\/connect\/profiles\/([^/]+)\/visibility$/);
+  if (visibilityMatch && request.method === "PATCH") {
+    const userId = validConnectUuid(visibilityMatch[1]);
+    const body = await readJsonBody(request, 4096);
+    if (typeof body.is_visible !== "boolean") {
+      throw new HttpError(400, "Choose whether this sister profile should be visible.");
+    }
+
+    const memberQuery = new URLSearchParams({
+      user_id: `eq.${userId}`,
+      member_type: "eq.lady",
+      select: "user_id,status,age_verified,date_of_birth",
+      limit: "1"
+    });
+    const members = await supabaseRequest(config, `connect_members?${memberQuery}`);
+    if (!members || !members.length) throw new HttpError(404, "Sister profile not found.");
+    if (body.is_visible) {
+      const member = members[0];
+      if (member.status !== "approved" || member.age_verified !== true || !isAdultDateOfBirth(member.date_of_birth)) {
+        throw new HttpError(409, "Only an approved, verified adult sister can have a visible profile.");
+      }
+      const profileQuery = new URLSearchParams({
+        user_id: `eq.${userId}`,
+        select: "moderation_status,consent_confirmed",
+        limit: "1"
+      });
+      const profiles = await supabaseRequest(config, `connect_profiles?${profileQuery}`);
+      if (!profiles || !profiles.length) throw new HttpError(404, "Sister profile not found.");
+      if (profiles[0].moderation_status !== "approved" || profiles[0].consent_confirmed !== true) {
+        throw new HttpError(409, "Approve the profile and confirm consent before making it visible.");
+      }
+    }
+
+    const updated = await supabaseRequest(
+      config,
+      `connect_profiles?user_id=eq.${userId}&select=user_id`,
+      {
+        method: "PATCH",
+        body: { is_visible: body.is_visible },
+        prefer: "return=representation"
+      }
+    );
+    if (!updated || !updated.length) throw new HttpError(404, "Sister profile not found.");
+    sendJson(response, 200, { updated: true, is_visible: body.is_visible });
+    return true;
+  }
+
+  if (profileMatch && request.method === "DELETE") {
+    const userId = validConnectUuid(profileMatch[1]);
+    const members = await supabaseRequest(
+      config,
+      `connect_members?user_id=eq.${userId}&member_type=eq.lady&select=user_id&limit=1`
+    );
+    if (!members || !members.length) throw new HttpError(404, "Sister profile not found.");
+    const media = await supabaseRequest(
+      config,
+      `connect_media?user_id=eq.${userId}&select=object_path`
+    );
+    const objectPaths = (media || []).map((item) => item.object_path);
+    if (objectPaths.some((path) => typeof path !== "string" || !path.startsWith(`${userId}/`))) {
+      throw new HttpError(502, "The profile contains an invalid media path; the account was not deleted.");
+    }
+
+    await deleteConnectAuthUser(config, userId);
+    let cleanupError = "";
+    if (objectPaths.length) {
+      try {
+        await deleteStorageObjects(config, "ladies-connect-media", objectPaths);
+      } catch (error) {
+        cleanupError = error.message;
+      }
+    }
+    sendJson(response, 200, { deleted: true, cleanupError });
+    return true;
+  }
+
   if (profileMatch && request.method === "PATCH") {
     const userId = validConnectUuid(profileMatch[1]);
     const body = await readJsonBody(request, 4096);

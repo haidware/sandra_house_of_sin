@@ -1,5 +1,6 @@
 (() => {
   const interestList = document.querySelector("#connect-admin-interests");
+  const memberList = document.querySelector("#connect-admin-members");
   const interestForm = document.querySelector("#connect-admin-interest-form");
   const settingsForm = document.querySelector("#connect-admin-settings-form");
   const refreshButton = document.querySelector("#connect-admin-refresh");
@@ -43,19 +44,66 @@
     }
   }
 
+  function renderMembers(rows) {
+    memberList.replaceChildren();
+    if (!rows.length) {
+      memberList.append(makeElement("p", "connect-admin-empty", "No sister profiles have been created yet."));
+      return;
+    }
+
+    for (const member of rows) {
+      const profile = member.profile || {};
+      const card = makeElement("article", "connect-admin-member-card");
+      const details = makeElement("div", "connect-admin-member-details");
+      details.append(makeElement("h3", "", profile.display_name || "Unnamed profile"));
+      details.append(makeElement("p", "", [
+        `Account: ${member.status}`,
+        `Profile: ${profile.is_visible ? "Visible" : "Hidden"}`,
+        `Moderation: ${profile.moderation_status || "Unavailable"}`
+      ].join(" · ")));
+
+      const actions = makeElement("div", "connect-admin-member-actions");
+      if (member.profile) {
+        actions.append(makeButton(profile.is_visible ? "Hide profile" : "Show profile", async () => {
+          await adminRequest(`/api/admin/connect/profiles/${encodeURIComponent(member.user_id)}/visibility`, {
+            method: "PATCH",
+            body: { is_visible: !profile.is_visible }
+          });
+          await loadConnectData();
+        }));
+      }
+      actions.append(makeButton("Delete account & profile", async () => {
+        if (!window.confirm(`Permanently delete ${profile.display_name || "this sister"}'s account, profile, community posts and uploaded media? This cannot be undone.`)) {
+          return;
+        }
+        const result = await adminRequest(`/api/admin/connect/profiles/${encodeURIComponent(member.user_id)}`, {
+          method: "DELETE"
+        });
+        await loadConnectData();
+        if (result.cleanupError) {
+          showNotice(`Account and profile deleted, but uploaded media cleanup failed: ${result.cleanupError}`, "error");
+        }
+      }, "button button-outline connect-admin-delete"));
+      card.append(details, actions);
+      memberList.append(card);
+    }
+  }
+
   async function loadConnectData() {
-    showNotice("Loading Ladies Connect settings…");
+    showNotice("Loading Ladies Connect settings and sister profiles…");
     try {
-      const [interests, settings] = await Promise.all([
+      const [interests, settings, members] = await Promise.all([
         adminRequest("/api/admin/connect/interests"),
-        adminRequest("/api/admin/connect/settings")
+        adminRequest("/api/admin/connect/settings"),
+        adminRequest("/api/admin/connect/members")
       ]);
       renderInterests(interests || []);
+      renderMembers(members || []);
       settingsForm.elements.admin_whatsapp_number.value = settings.admin_whatsapp_number || "";
       connectLoaded = true;
-      showNotice("Ladies Connect settings loaded.", "success");
+      showNotice("Ladies Connect settings and sister profiles loaded.", "success");
     } catch (error) {
-      showNotice(`Could not load Ladies Connect settings: ${error.message}`, "error");
+      showNotice(`Could not load Ladies Connect data: ${error.message}`, "error");
     }
   }
 

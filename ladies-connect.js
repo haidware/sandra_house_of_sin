@@ -59,6 +59,7 @@
     profileNavigationPushed: false,
     profileMedia: [],
     profileSlideCount: 0,
+    memberMedia: [],
     messageProfile: null
   };
 
@@ -315,6 +316,7 @@
   }
 
   function renderProfileMedia(items) {
+    state.memberMedia = items;
     profileMediaGrid.replaceChildren();
     if (!items.length) {
       profileMediaGrid.append(element("p", "connect-empty", "No profile media uploaded."));
@@ -433,23 +435,30 @@
     const video = document.querySelector("#connect-video-upload");
     const confirmed = document.querySelector("#connect-media-confirmed");
     if ((photos.files.length || video.files.length) && !confirmed.checked) {
-      throw new Error("Confirm that the selected media cannot identify you.");
+      showNotice(accountNotice, "Check the privacy confirmation before uploading your media.", "error");
+      confirmed.focus({ preventScroll: true });
+      confirmed.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
     }
-    const videoFile = video.files[0];
-    let videoContentType;
-    if (videoFile) {
-      const videoTypes = {
-        "video/mp4": "mp4",
-        "video/webm": "webm",
-        "video/quicktime": "mov"
-      };
-      const extension = videoFile.name.split(".").pop().toLowerCase();
-      videoContentType = videoTypes[videoFile.type]
-        ? videoFile.type
-        : videoFile.type === "" && extension === "mov" ? "video/quicktime" : null;
-      if (!videoContentType || videoFile.size > 50 * 1024 * 1024) {
+    const videoTypes = {
+      "video/mp4": "mp4",
+      "video/webm": "webm",
+      "video/quicktime": "mov"
+    };
+    const videoUploads = Array.from(video.files, (file) => {
+      const extension = file.name.split(".").pop().toLowerCase();
+      const contentType = videoTypes[file.type]
+        ? file.type
+        : file.type === "" && extension === "mov" ? "video/quicktime" : null;
+      if (!contentType || file.size > 50 * 1024 * 1024) {
         throw new Error("Choose an MP4, WebM, or iPhone MOV video no larger than 50 MB.");
       }
+      return { file, contentType };
+    });
+    const currentVideoCount = state.memberMedia.filter((item) =>
+      item.media_type === "intro_video" && item.moderation_status !== "rejected").length;
+    if (currentVideoCount + videoUploads.length > 5) {
+      throw new Error("A profile can have up to five videos. Remove a video or select fewer files.");
     }
     for (const file of photos.files) {
       const blob = await preparePrivatePhoto(file);
@@ -459,11 +468,11 @@
         body: blob
       });
     }
-    if (videoFile) {
+    for (const { file, contentType } of videoUploads) {
       await request("/api/connect/me/media?type=intro_video", {
         method: "POST",
-        headers: { "Content-Type": videoContentType },
-        body: videoFile
+        headers: { "Content-Type": contentType },
+        body: file
       });
     }
     photos.value = "";

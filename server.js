@@ -1349,11 +1349,11 @@ async function handlePublicConnectApi(request, response, requestUrl) {
       limit: "10"
     });
     const existing = await supabaseRequest(config, `connect_media?${mediaQuery}`);
-    const maximumCount = mediaType === "photo" ? 5 : 1;
+    const maximumCount = 5;
     if (existing && existing.length >= maximumCount) {
       throw new HttpError(409, mediaType === "photo"
         ? "A profile can have up to five photos."
-        : "A profile can have one introduction video.");
+        : "A profile can have up to five videos.");
     }
     const buffer = await readRequestBuffer(request, mediaConfig.maximumBytes);
     if (!buffer.length) throw new HttpError(400, "The selected media file is empty.");

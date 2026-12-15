@@ -109,7 +109,7 @@
 #discover { scroll-margin-top: 92px; }
 .connect-profile-detail { min-height: 100vh; padding: 0 0 72px; background: #0c0d10; }
 .connect-page.has-connect-profile .nav-wrap { display: none; }
-.connect-page.has-connect-profile #connect-content > :not(#connect-profile-detail) { display: none !important; }
+.connect-page.has-connect-profile #connect-content > :not(#connect-profile-detail):not(#connect-profile-media-dialog) { display: none !important; }
 .connect-profile-cover { position: relative; height: clamp(340px,58vh,600px); overflow: hidden; background: #08090b; }
 .connect-profile-cover-media { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .connect-profile-cover-media > img, .connect-profile-cover-media > video { width: 100%; height: 100%; object-fit: cover; background: #060708; }

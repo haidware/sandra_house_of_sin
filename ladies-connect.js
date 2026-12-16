@@ -14,10 +14,12 @@
   const profileDetailName = document.querySelector("#connect-profile-detail-name");
   const profileDetailLocation = document.querySelector("#connect-profile-detail-location");
   const profileStoryPreview = document.querySelector("#connect-profile-story-preview");
-  const profileDetailKinks = document.querySelector("#connect-profile-detail-kinks");
+  const profileDetailCharge = document.querySelector("#connect-profile-detail-charge");
+  const profileDetailTransport = document.querySelector("#connect-profile-detail-transport");
   const profileDetailStory = document.querySelector("#connect-profile-detail-story");
   const profileGallery = document.querySelector("#connect-profile-gallery");
-  const profileDetailKinksSummary = document.querySelector("#connect-profile-detail-kinks-summary");
+  const profileDetailChargeSummary = document.querySelector("#connect-profile-detail-charge-summary");
+  const profileDetailTransportSummary = document.querySelector("#connect-profile-detail-transport-summary");
   const profileTabs = document.querySelector("#connect-profile-tabs");
   const profileMediaDialog = document.querySelector("#connect-profile-media-dialog");
   const profileMediaClose = document.querySelector("#connect-profile-media-close");
@@ -268,13 +270,24 @@
     return card;
   }
 
-  function renderProfileKinks(container, kinks) {
-    container.replaceChildren();
-    if (kinks.length) {
-      for (const kink of kinks) container.append(element("span", "", kink));
-    } else {
-      container.append(element("p", "connect-empty", "No kinks have been listed."));
-    }
+  function formatProfileCharge(amount) {
+    if (!Number.isSafeInteger(amount) || amount < 1) return "Not listed";
+    return new Intl.NumberFormat("en-NG", {
+      style: "currency",
+      currency: "NGN",
+      maximumFractionDigits: 0
+    }).format(amount);
+  }
+
+  function renderProfileChargeDetails(profile) {
+    const charge = formatProfileCharge(profile.fixed_charge_ngn);
+    const transport = profile.location
+      ? `Transport is not included for bookings outside ${profile.location}.`
+      : "Transport is not included for bookings outside this sister's listed location.";
+    profileDetailCharge.textContent = charge;
+    profileDetailChargeSummary.textContent = charge;
+    profileDetailTransport.textContent = transport;
+    profileDetailTransportSummary.textContent = transport;
   }
 
   function renderProfiles() {
@@ -355,6 +368,7 @@
     const profile = result.member.profile || {};
     profileForm.elements.alias.value = profile.display_name || "";
     profileForm.elements.location.value = profile.location || "";
+    profileForm.elements.fixed_charge_ngn.value = profile.fixed_charge_ngn || "";
     profileForm.elements.adventure_story.value = profile.biography || "";
     profileForm.elements.is_visible.checked = Boolean(profile.is_visible);
     renderKinkOptions(profileKinks, result.interest_ids || []);
@@ -623,8 +637,7 @@
     profileDetailLocation.textContent = profile.location || "Location not provided";
     profileDetailStory.textContent = profile.adventure_story || "No adventure story provided.";
     profileStoryPreview.textContent = profile.adventure_story || "";
-    renderProfileKinks(profileDetailKinks, profile.kinks);
-    renderProfileKinks(profileDetailKinksSummary, profile.kinks);
+    renderProfileChargeDetails(profile);
     profileGallery.replaceChildren(element("p", "connect-empty", "Loading profile media…"));
     profileCoverMedia.replaceChildren(element("p", "connect-profile-cover-empty", "Loading profile media…"));
     profileAvatar.replaceChildren(element("span", "connect-profile-avatar-initial", profile.alias.slice(0, 1).toUpperCase()));
@@ -674,8 +687,10 @@
       profileDetailLocation.textContent = "";
       profileStoryPreview.textContent = "";
       profileDetailStory.textContent = "";
-      profileDetailKinks.replaceChildren();
-      profileDetailKinksSummary.replaceChildren();
+      profileDetailCharge.textContent = "";
+      profileDetailChargeSummary.textContent = "";
+      profileDetailTransport.textContent = "";
+      profileDetailTransportSummary.textContent = "";
       profileCoverMedia.replaceChildren(element("p", "connect-profile-cover-empty", "This profile is not available."));
       profileAvatar.replaceChildren();
       profileGallery.replaceChildren();
@@ -798,6 +813,7 @@
         body: {
           alias: String(profileForm.elements.alias.value || "").trim(),
           location: String(profileForm.elements.location.value || "").trim(),
+          fixed_charge_ngn: Number(profileForm.elements.fixed_charge_ngn.value),
           adventure_story: String(profileForm.elements.adventure_story.value || "").trim(),
           kink_ids: selectedKinkIds(),
           consent_confirmed: profileForm.elements.consent_confirmed.checked,

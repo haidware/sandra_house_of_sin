@@ -84,6 +84,7 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       return Response.json([{
         display_name: "Hidden Orchid",
         biography: null,
+        fixed_charge_ngn: 50000,
         moderation_status: "pending",
         is_visible: false,
         is_featured: false,
@@ -206,6 +207,7 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
     assert.equal(sessionBody.member.member_type, "lady");
     assert.equal(sessionBody.member.status, "approved");
     assert.equal(sessionBody.member.profile.display_name, "Hidden Orchid");
+    assert.equal(sessionBody.member.profile.fixed_charge_ngn, 50000);
     assert.equal(JSON.stringify(sessionBody).includes("private@example.test"), false);
     assert.equal(JSON.stringify(sessionBody).includes("1990-01-01"), false);
 
@@ -219,6 +221,7 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       body: JSON.stringify({
         alias: "New Orchid",
         location: "Lagos, Nigeria",
+        fixed_charge_ngn: 50000,
         adventure_story: "A story written by its owner.",
         consent_confirmed: true,
         is_visible: true,
@@ -231,6 +234,7 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
     assert.deepEqual(savedProfile, {
       display_name: "New Orchid",
       location: "Lagos, Nigeria",
+      fixed_charge_ngn: 50000,
       biography: "A story written by its owner.",
       moderation_status: "approved",
       is_visible: true,
@@ -248,6 +252,7 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       body: JSON.stringify({
         alias: "Another Orchid",
         location: "x".repeat(121),
+        fixed_charge_ngn: 50000,
         adventure_story: "",
         consent_confirmed: true,
         is_visible: true,
@@ -255,6 +260,26 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       })
     });
     assert.equal(invalidWhatsapp.status, 400);
+    assert.equal(savedProfile.display_name, "New Orchid");
+
+    const invalidCharge = await fetch(`${origin}/api/connect/me/profile`, {
+      method: "PATCH",
+      headers: {
+        Origin: origin,
+        Cookie: `${ageCookie}; ${sessionCookie}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        alias: "Another Orchid",
+        location: "Lagos, Nigeria",
+        fixed_charge_ngn: 0,
+        adventure_story: "",
+        consent_confirmed: true,
+        is_visible: true,
+        kink_ids: []
+      })
+    });
+    assert.equal(invalidCharge.status, 400);
     assert.equal(savedProfile.display_name, "New Orchid");
 
     for (let index = 0; index < 5; index += 1) {

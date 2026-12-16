@@ -57,6 +57,7 @@ test("Ladies Connect publishes city and region and does not message profile What
         display_name: "Nova",
         location: "Lagos, Nigeria",
         biography: "A bold adventure story.",
+        fixed_charge_ngn: 50000,
         is_featured: false,
         updated_at: "2026-01-01T00:00:00Z"
       }]);
@@ -92,11 +93,13 @@ test("Ladies Connect publishes city and region and does not message profile What
     assert.equal(result.profiles[0].alias, "Nova");
     assert.equal(result.profiles[0].location, "Lagos, Nigeria");
     assert.equal(result.profiles[0].adventure_story, "A bold adventure story.");
+    assert.equal(result.profiles[0].fixed_charge_ngn, 50000);
     assert.deepEqual(result.profiles[0].kinks, ["Roleplay"]);
     assert.deepEqual(Object.keys(result.profiles[0]).sort(), [
       "adventure_story",
       "alias",
       "can_message",
+      "fixed_charge_ngn",
       "id",
       "is_featured",
       "kinks",

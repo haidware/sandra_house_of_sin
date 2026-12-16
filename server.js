@@ -701,7 +701,7 @@ async function connectSessionAccount(request, response, config) {
   }
   const profileQuery = new URLSearchParams({
     user_id: `eq.${user.id}`,
-    select: "display_name,location,biography,moderation_status,is_visible,is_featured,consent_confirmed,updated_at",
+    select: "display_name,location,biography,fixed_charge_ngn,moderation_status,is_visible,is_featured,consent_confirmed,updated_at",
     limit: "1"
   });
   const profiles = await supabaseRequest(config, `connect_profiles?${profileQuery}`);
@@ -870,7 +870,7 @@ async function loadPublicLadyProfiles(config) {
   const [profiles, profileKinks, kinkOptions] = await Promise.all([
     supabaseRequest(
       config,
-      `connect_profiles?user_id=${encodeURIComponent(ids)}&moderation_status=eq.approved&is_visible=eq.true&consent_confirmed=eq.true&select=user_id,display_name,location,biography,is_featured,updated_at&order=is_featured.desc,updated_at.desc&limit=100`
+      `connect_profiles?user_id=${encodeURIComponent(ids)}&moderation_status=eq.approved&is_visible=eq.true&consent_confirmed=eq.true&select=user_id,display_name,location,biography,fixed_charge_ngn,is_featured,updated_at&order=is_featured.desc,updated_at.desc&limit=100`
     ),
     supabaseRequest(
       config,
@@ -894,6 +894,7 @@ async function loadPublicLadyProfiles(config) {
       alias: profile.display_name,
       location: profile.location || "",
       adventure_story: profile.biography,
+      fixed_charge_ngn: profile.fixed_charge_ngn,
       kinks: kinksByUser.get(profile.user_id) || [],
       is_featured: profile.is_featured,
       can_message: true
@@ -1313,10 +1314,12 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     const alias = typeof body.alias === "string" ? body.alias.trim() : "";
     const location = typeof body.location === "string" ? body.location.trim() : "";
     const story = typeof body.adventure_story === "string" ? body.adventure_story.trim() : "";
+    const fixedChargeNgn = body.fixed_charge_ngn;
     if (alias.length < 2 || alias.length > 80 || location.length > 120 || story.length > 1000
       || body.consent_confirmed !== true || typeof body.is_visible !== "boolean"
+      || !Number.isSafeInteger(fixedChargeNgn) || fixedChargeNgn < 1 || fixedChargeNgn > 100000000
       || !Array.isArray(body.kink_ids) || body.kink_ids.length > 30) {
-      throw new HttpError(400, "Enter a public alias, a city and state/region up to 120 characters, a story up to 1,000 characters, confirm consent, and choose up to 30 kinks.");
+      throw new HttpError(400, "Enter a public alias, a city and state/region, a fixed charge between ₦1 and ₦100,000,000, a story up to 1,000 characters, confirm consent, and choose up to 30 kinks.");
     }
     const updated = await supabaseRequest(
       config,
@@ -1327,6 +1330,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
           display_name: alias,
           location,
           biography: story,
+          fixed_charge_ngn: fixedChargeNgn,
           moderation_status: "approved",
           is_visible: body.is_visible,
           consent_confirmed: true,

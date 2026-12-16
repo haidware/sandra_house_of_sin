@@ -141,7 +141,8 @@
 .connect-profile-charges-panel .connect-profile-label { margin: 0; }
 .connect-profile-charge-help { grid-column: 1 / -1; margin: -4px 0 0; }
 .connect-profile-content > .connect-private-note { margin: 4px 0 14px; }
-.connect-profile-tabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border-bottom: 1px solid rgba(255,255,255,.14); }
+.connect-profile-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-bottom: 1px solid rgba(255,255,255,.14); }
+.connect-profile-tabs.has-profile-charges { grid-template-columns: repeat(4,minmax(0,1fr)); }
 .connect-profile-tabs button { min-height: 54px; border: 0; border-bottom: 2px solid transparent; color: rgba(255,255,255,.62); background: transparent; font-size: 13px; font-weight: 600; }
 .connect-profile-tabs button.is-active { border-bottom-color: #d3b56f; color: #fff; }
 .connect-profile-panel { min-height: 140px; padding-top: 4px; }

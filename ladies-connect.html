@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css?v=20261213">
-    <link rel="stylesheet" href="ladies-connect.css?v=20261216-kinks-and-charges">
+    <link rel="stylesheet" href="ladies-connect.css?v=20261216-optional-charges">
   </head>
   <body class="connect-page">
     <header class="nav-wrap">
@@ -130,9 +130,9 @@
                       <input name="location" maxlength="120" autocomplete="address-level2">
                     </label>
                     <label>Fixed charge (NGN)
-                      <input name="fixed_charge_ngn" type="number" min="1" max="100000000" step="1" inputmode="numeric" placeholder="e.g. 50000" required>
+                      <input name="fixed_charge_ngn" type="number" min="1" max="100000000" step="1" inputmode="numeric" placeholder="Optional · e.g. 50000">
                     </label>
-                    <p class="connect-private-note connect-profile-charge-help">Set your fixed charge. Transport is not included for bookings outside your listed location.</p>
+                    <p class="connect-private-note connect-profile-charge-help">Optional. If set, transport is not included for bookings outside your listed location. Leave blank to hide charges from your public profile.</p>
                     <label>Adventure story · what should someone expect?
                       <textarea name="adventure_story" maxlength="1000" rows="5"></textarea>
                     </label>
@@ -307,6 +307,6 @@
     </footer>
 
     <script src="script.js?v=20261213"></script>
-    <script src="ladies-connect.js?v=20261216-kinks-and-charges"></script>
+    <script src="ladies-connect.js?v=20261216-optional-charges"></script>
   </body>
 </html>

@@ -1315,11 +1315,12 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     const location = typeof body.location === "string" ? body.location.trim() : "";
     const story = typeof body.adventure_story === "string" ? body.adventure_story.trim() : "";
     const fixedChargeNgn = body.fixed_charge_ngn;
+    const hasFixedCharge = fixedChargeNgn !== null && fixedChargeNgn !== undefined;
     if (alias.length < 2 || alias.length > 80 || location.length > 120 || story.length > 1000
       || body.consent_confirmed !== true || typeof body.is_visible !== "boolean"
-      || !Number.isSafeInteger(fixedChargeNgn) || fixedChargeNgn < 1 || fixedChargeNgn > 100000000
+      || (hasFixedCharge && (!Number.isSafeInteger(fixedChargeNgn) || fixedChargeNgn < 1 || fixedChargeNgn > 100000000))
       || !Array.isArray(body.kink_ids) || body.kink_ids.length > 30) {
-      throw new HttpError(400, "Enter a public alias, a city and state/region, a fixed charge between ₦1 and ₦100,000,000, a story up to 1,000 characters, confirm consent, and choose up to 30 kinks.");
+      throw new HttpError(400, "Enter a public alias, a city and state/region, an optional fixed charge between ₦1 and ₦100,000,000, a story up to 1,000 characters, confirm consent, and choose up to 30 kinks.");
     }
     const updated = await supabaseRequest(
       config,

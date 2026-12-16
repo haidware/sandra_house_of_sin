@@ -282,6 +282,26 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
     assert.equal(invalidCharge.status, 400);
     assert.equal(savedProfile.display_name, "New Orchid");
 
+    const clearedCharge = await fetch(`${origin}/api/connect/me/profile`, {
+      method: "PATCH",
+      headers: {
+        Origin: origin,
+        Cookie: `${ageCookie}; ${sessionCookie}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        alias: "New Orchid",
+        location: "Lagos, Nigeria",
+        fixed_charge_ngn: null,
+        adventure_story: "A story written by its owner.",
+        consent_confirmed: true,
+        is_visible: true,
+        kink_ids: []
+      })
+    });
+    assert.equal(clearedCharge.status, 200);
+    assert.equal(savedProfile.fixed_charge_ngn, null);
+
     for (let index = 0; index < 5; index += 1) {
       const videoUpload = await fetch(`${origin}/api/connect/me/media?type=intro_video`, {
         method: "POST",

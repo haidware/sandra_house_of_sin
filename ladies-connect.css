@@ -131,6 +131,8 @@
 .connect-profile-location-row svg { width: 20px; height: 20px; flex: 0 0 20px; fill: none; stroke: #e2c77f; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
 .connect-profile-location-row span { overflow-wrap: anywhere; }
 .connect-profile-story-preview { margin: 4px 0 12px; color: rgba(255,255,255,.9); font-size: 17px; line-height: 1.65; white-space: pre-line; overflow-wrap: anywhere; }
+.connect-profile-kinks-summary { display: grid; gap: 8px; margin: 4px 0 14px; }
+.connect-profile-kinks-summary .connect-profile-label { margin: 0; }
 .connect-profile-charge-summary { display: grid; gap: 7px; margin: 4px 0 14px; padding: 16px; border: 1px solid rgba(211,181,111,.35); background: rgba(211,181,111,.06); }
 .connect-profile-charge-summary .connect-profile-label { margin: 0; }
 .connect-profile-charge { margin: 0; color: #f1d78f; font: 28px "Italiana",serif; }
@@ -139,7 +141,7 @@
 .connect-profile-charges-panel .connect-profile-label { margin: 0; }
 .connect-profile-charge-help { grid-column: 1 / -1; margin: -4px 0 0; }
 .connect-profile-content > .connect-private-note { margin: 4px 0 14px; }
-.connect-profile-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-bottom: 1px solid rgba(255,255,255,.14); }
+.connect-profile-tabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border-bottom: 1px solid rgba(255,255,255,.14); }
 .connect-profile-tabs button { min-height: 54px; border: 0; border-bottom: 2px solid transparent; color: rgba(255,255,255,.62); background: transparent; font-size: 13px; font-weight: 600; }
 .connect-profile-tabs button.is-active { border-bottom-color: #d3b56f; color: #fff; }
 .connect-profile-panel { min-height: 140px; padding-top: 4px; }

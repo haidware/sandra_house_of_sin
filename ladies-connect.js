@@ -14,10 +14,12 @@
   const profileDetailName = document.querySelector("#connect-profile-detail-name");
   const profileDetailLocation = document.querySelector("#connect-profile-detail-location");
   const profileStoryPreview = document.querySelector("#connect-profile-story-preview");
+  const profileDetailKinks = document.querySelector("#connect-profile-detail-kinks");
   const profileDetailCharge = document.querySelector("#connect-profile-detail-charge");
   const profileDetailTransport = document.querySelector("#connect-profile-detail-transport");
   const profileDetailStory = document.querySelector("#connect-profile-detail-story");
   const profileGallery = document.querySelector("#connect-profile-gallery");
+  const profileDetailKinksSummary = document.querySelector("#connect-profile-detail-kinks-summary");
   const profileDetailChargeSummary = document.querySelector("#connect-profile-detail-charge-summary");
   const profileDetailTransportSummary = document.querySelector("#connect-profile-detail-transport-summary");
   const profileTabs = document.querySelector("#connect-profile-tabs");
@@ -277,6 +279,15 @@
       currency: "NGN",
       maximumFractionDigits: 0
     }).format(amount);
+  }
+
+  function renderProfileKinks(container, kinks) {
+    container.replaceChildren();
+    if (kinks.length) {
+      for (const kink of kinks) container.append(element("span", "", kink));
+    } else {
+      container.append(element("p", "connect-empty", "No kinks have been listed."));
+    }
   }
 
   function renderProfileChargeDetails(profile) {
@@ -637,6 +648,8 @@
     profileDetailLocation.textContent = profile.location || "Location not provided";
     profileDetailStory.textContent = profile.adventure_story || "No adventure story provided.";
     profileStoryPreview.textContent = profile.adventure_story || "";
+    renderProfileKinks(profileDetailKinks, profile.kinks);
+    renderProfileKinks(profileDetailKinksSummary, profile.kinks);
     renderProfileChargeDetails(profile);
     profileGallery.replaceChildren(element("p", "connect-empty", "Loading profile media…"));
     profileCoverMedia.replaceChildren(element("p", "connect-profile-cover-empty", "Loading profile media…"));
@@ -687,6 +700,8 @@
       profileDetailLocation.textContent = "";
       profileStoryPreview.textContent = "";
       profileDetailStory.textContent = "";
+      profileDetailKinks.replaceChildren();
+      profileDetailKinksSummary.replaceChildren();
       profileDetailCharge.textContent = "";
       profileDetailChargeSummary.textContent = "";
       profileDetailTransport.textContent = "";

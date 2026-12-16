@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css?v=20261213">
-    <link rel="stylesheet" href="ladies-connect.css?v=20261216-profile-charges">
+    <link rel="stylesheet" href="ladies-connect.css?v=20261216-kinks-and-charges">
   </head>
   <body class="connect-page">
     <header class="nav-wrap">
@@ -233,9 +233,14 @@
               <p class="connect-profile-charge" id="connect-profile-detail-charge-summary"></p>
               <p class="connect-profile-transport-note" id="connect-profile-detail-transport-summary"></p>
             </section>
+            <section class="connect-profile-kinks-summary" aria-label="Profile kinks">
+              <p class="connect-profile-label">Kinks</p>
+              <div class="connect-tags" id="connect-profile-detail-kinks-summary"></div>
+            </section>
             <nav class="connect-profile-tabs" id="connect-profile-tabs" role="tablist" aria-label="Profile sections">
               <button class="is-active" id="connect-profile-tab-spotlight" type="button" role="tab" tabindex="0" aria-selected="true" aria-controls="connect-profile-panel-spotlight" data-profile-tab="spotlight">Spotlight</button>
               <button id="connect-profile-tab-story" type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="connect-profile-panel-story" data-profile-tab="story">Story</button>
+              <button id="connect-profile-tab-kinks" type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="connect-profile-panel-kinks" data-profile-tab="kinks">Kinks</button>
               <button id="connect-profile-tab-charges" type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="connect-profile-panel-charges" data-profile-tab="charges">Charges</button>
             </nav>
             <section class="connect-profile-panel" id="connect-profile-panel-spotlight" role="tabpanel" aria-labelledby="connect-profile-tab-spotlight" data-profile-panel="spotlight">
@@ -243,6 +248,9 @@
             </section>
             <section class="connect-profile-panel" id="connect-profile-panel-story" role="tabpanel" aria-labelledby="connect-profile-tab-story" data-profile-panel="story" hidden>
               <p class="connect-profile-detail-story" id="connect-profile-detail-story"></p>
+            </section>
+            <section class="connect-profile-panel" id="connect-profile-panel-kinks" role="tabpanel" aria-labelledby="connect-profile-tab-kinks" data-profile-panel="kinks" hidden>
+              <div class="connect-tags" id="connect-profile-detail-kinks"></div>
             </section>
             <section class="connect-profile-panel connect-profile-charges-panel" id="connect-profile-panel-charges" role="tabpanel" aria-labelledby="connect-profile-tab-charges" data-profile-panel="charges" hidden>
               <p class="connect-profile-label">Fixed charge</p>
@@ -299,6 +307,6 @@
     </footer>
 
     <script src="script.js?v=20261213"></script>
-    <script src="ladies-connect.js?v=20261216-profile-charges"></script>
+    <script src="ladies-connect.js?v=20261216-kinks-and-charges"></script>
   </body>
 </html>

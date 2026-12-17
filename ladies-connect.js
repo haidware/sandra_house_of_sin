@@ -540,6 +540,10 @@
       const context = canvas.getContext("2d");
       if (!context) throw new Error("This photo could not be prepared privately.");
       context.drawImage(photo.source, 0, 0, canvas.width, canvas.height);
+      if (file.type === "image/jpeg" || ["jpg", "jpeg"].includes(extension)) {
+        const jpeg = await canvasBlob(canvas, "image/jpeg", 0.9);
+        if (jpeg.type === "image/jpeg") return jpeg;
+      }
       const webp = await canvasBlob(canvas, "image/webp", 0.9);
       if (webp.type === "image/webp") return webp;
       const jpeg = await canvasBlob(canvas, "image/jpeg", 0.9);

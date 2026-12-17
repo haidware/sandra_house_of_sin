@@ -345,7 +345,7 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       headers: {
         Origin: origin,
         Cookie: `${ageCookie}; ${sessionCookie}`,
-        "Content-Type": "image/jpeg"
+        "Content-Type": "image/webp"
       },
       body: new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
     });

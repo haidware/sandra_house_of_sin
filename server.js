@@ -199,6 +199,27 @@ async function readRequestBuffer(request, maxBytes) {
   return Buffer.concat(chunks);
 }
 
+function detectImageContentType(buffer) {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (buffer.length >= 8
+    && buffer[0] === 0x89
+    && buffer.toString("ascii", 1, 4) === "PNG"
+    && buffer[4] === 0x0d
+    && buffer[5] === 0x0a
+    && buffer[6] === 0x1a
+    && buffer[7] === 0x0a) {
+    return "image/png";
+  }
+  if (buffer.length >= 12
+    && buffer.toString("ascii", 0, 4) === "RIFF"
+    && buffer.toString("ascii", 8, 12) === "WEBP") {
+    return "image/webp";
+  }
+  return null;
+}
+
 async function readJsonBody(request, maxBytes = 256 * 1024) {
   const contentType = String(request.headers["content-type"] || "").split(";")[0].trim();
   if (contentType !== "application/json") {
@@ -1354,7 +1375,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     if (!isSameOrigin(request)) throw new HttpError(403, "This media upload was rejected.");
     const account = await requireConnectAccount(request, response, config, { lady: true });
     const mediaType = requestUrl.searchParams.get("type");
-    const contentType = String(request.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    let contentType = String(request.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
     const mediaConfig = mediaType === "photo"
       ? {
         extensions: { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" },
@@ -1363,7 +1384,10 @@ async function handlePublicConnectApi(request, response, requestUrl) {
       : mediaType === "intro_video"
         ? { extensions: { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" }, maximumBytes: 50 * 1024 * 1024 }
         : null;
-    if (!mediaConfig || !mediaConfig.extensions[contentType]) {
+    if (!mediaConfig) {
+      throw new HttpError(415, "Upload a metadata-stripped JPEG, PNG or WebP photo, or a non-identifying MP4, WebM or MOV video.");
+    }
+    if (mediaType !== "photo" && !mediaConfig.extensions[contentType]) {
       throw new HttpError(415, "Upload a metadata-stripped JPEG, PNG or WebP photo, or a non-identifying MP4, WebM or MOV video.");
     }
     const mediaQuery = new URLSearchParams({
@@ -1382,6 +1406,12 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     }
     const buffer = await readRequestBuffer(request, mediaConfig.maximumBytes);
     if (!buffer.length) throw new HttpError(400, "The selected media file is empty.");
+    if (mediaType === "photo") {
+      contentType = detectImageContentType(buffer);
+      if (!contentType) {
+        throw new HttpError(415, "The uploaded photo is not a valid JPEG, PNG or WebP image.");
+      }
+    }
     const objectPath = `${account.member.user_id}/${crypto.randomUUID()}.${mediaConfig.extensions[contentType]}`;
     await uploadStorageObject(config, objectPath, contentType, buffer, "ladies-connect-media");
     try {

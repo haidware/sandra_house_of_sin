@@ -108,9 +108,20 @@
                   </label>
                   <button class="button button-gold" type="submit">Log in</button>
                   <button class="connect-text-button" id="connect-resend-confirmation" type="button">Resend confirmation email</button>
+                  <button class="connect-text-button" id="connect-request-password-reset" type="button">Forgot password?</button>
                   <p class="connect-auth-card-footer">New here? <a href="ladies-connect.html?auth=signup">Join the Sisters</a></p>
                 </form>
               </div>
+              <form class="connect-auth-card connect-password-reset-card" id="connect-password-update-form" hidden>
+                <h3>Choose a new password</h3>
+                <label>New password (12 characters minimum)
+                  <input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                </label>
+                <label>Confirm new password
+                  <input name="password_confirmation" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                </label>
+                <button class="button button-gold" type="submit">Update password</button>
+              </form>
               <section id="connect-member-dashboard" class="connect-member-dashboard" hidden>
                 <div class="connect-dashboard-heading">
                   <div>

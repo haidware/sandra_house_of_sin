@@ -30,6 +30,9 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
   let signupRedirectTo;
   let resentSignupPayload;
   let resendRedirectTo;
+  let passwordRecoveryPayload;
+  let passwordRecoveryRedirectTo;
+  let updatedPassword;
   let authRequests = 0;
   let inviteCodeUsed = false;
   let savedProfile;
@@ -77,6 +80,11 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       resendRedirectTo = url.searchParams.get("redirect_to");
       return Response.json({});
     }
+    if (url.pathname === "/auth/v1/recover") {
+      passwordRecoveryPayload = JSON.parse(options.body);
+      passwordRecoveryRedirectTo = url.searchParams.get("redirect_to");
+      return Response.json({});
+    }
     if (url.pathname.endsWith("/connect_signup_codes")) {
       return Response.json(!inviteCodeUsed && url.searchParams.get("code_hash") === `eq.${inviteCodeHash}`
         ? [{ code_hash: inviteCodeHash }]
@@ -84,6 +92,10 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
     }
     if (url.pathname === "/auth/v1/user") {
       assert.equal(options.headers.Authorization, "Bearer member-access-token");
+      if (options.method === "PUT") {
+        updatedPassword = JSON.parse(options.body);
+        return Response.json({ id: userId });
+      }
       return Response.json({ id: userId, email: "private@example.test", confirmed_at: "2026-01-01T00:00:00Z" });
     }
     if (url.pathname.endsWith("/connect_members")) {
@@ -256,6 +268,36 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       resendRedirectTo,
       "https://sandrahouseofsin-production.up.railway.app/ladies-connect.html?auth=login"
     );
+
+    const recoverPassword = await fetch(`${origin}/api/connect/auth/recover`, {
+      method: "POST",
+      headers: { Origin: origin, Cookie: ageCookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: " PRIVATE@example.test " })
+    });
+    assert.equal(recoverPassword.status, 200);
+    assert.match((await recoverPassword.json()).message, /If an account exists/);
+    assert.deepEqual(passwordRecoveryPayload, { email: "private@example.test" });
+    assert.equal(
+      passwordRecoveryRedirectTo,
+      "https://sandrahouseofsin-production.up.railway.app/ladies-connect.html?auth=login"
+    );
+
+    const updatePassword = await fetch(`${origin}/api/connect/auth/update-password`, {
+      method: "POST",
+      headers: { Origin: origin, Cookie: sessionCookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ password: "a-different-long-password" })
+    });
+    assert.equal(updatePassword.status, 200);
+    assert.deepEqual(await updatePassword.json(), { updated: true });
+    assert.deepEqual(updatedPassword, { password: "a-different-long-password" });
+
+    const shortPassword = await fetch(`${origin}/api/connect/auth/update-password`, {
+      method: "POST",
+      headers: { Origin: origin, Cookie: sessionCookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ password: "too-short" })
+    });
+    assert.equal(shortPassword.status, 400);
+    assert.deepEqual(updatedPassword, { password: "a-different-long-password" });
 
     const profileUpdate = await fetch(`${origin}/api/connect/me/profile`, {
       method: "PATCH",

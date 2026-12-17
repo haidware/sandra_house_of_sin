@@ -45,6 +45,8 @@
   const signupForm = document.querySelector("#connect-signup-form");
   const loginForm = document.querySelector("#connect-login-form");
   const resendConfirmationButton = document.querySelector("#connect-resend-confirmation");
+  const passwordRecoveryButton = document.querySelector("#connect-request-password-reset");
+  const passwordUpdateForm = document.querySelector("#connect-password-update-form");
   const authForms = document.querySelector("#connect-auth-forms");
   const requestedAuthMode = new URLSearchParams(window.location.search).get("auth");
   const authMode = ["signup", "login"].includes(requestedAuthMode)
@@ -68,7 +70,8 @@
     profileMedia: [],
     profileSlideCount: 0,
     memberMedia: [],
-    messageProfile: null
+    messageProfile: null,
+    passwordRecovery: false
   };
 
   if (authMode === "signup" || authMode === "login") {
@@ -400,6 +403,12 @@
 
   async function loadAccount() {
     try {
+      if (state.passwordRecovery) {
+        authForms.hidden = true;
+        dashboard.hidden = true;
+        passwordUpdateForm.hidden = false;
+        return;
+      }
       const result = await request("/api/connect/auth/session");
       if (!result.authenticated) {
         state.account = null;
@@ -455,13 +464,25 @@
       showNotice(accountNotice, `Email confirmation failed: ${errorDescription || error}`, "error");
       return;
     }
-    if (type !== "signup" || !refreshToken) return;
+    if (!["signup", "recovery"].includes(type)) return;
+    if (!refreshToken) {
+      showNotice(accountNotice, "This email link is incomplete. Request a new link and open the newest email.", "error");
+      return;
+    }
 
     try {
       await request("/api/connect/auth/complete", {
         method: "POST",
         body: { refresh_token: refreshToken }
       });
+      if (type === "recovery") {
+        state.passwordRecovery = true;
+        authForms.hidden = true;
+        dashboard.hidden = true;
+        passwordUpdateForm.hidden = false;
+        showNotice(accountNotice, "Your recovery link is confirmed. Choose a new password below.", "success");
+        return;
+      }
       showNotice(accountNotice, "Your email is confirmed. You are now signed in.", "success");
     } catch (requestError) {
       showNotice(accountNotice, `Could not complete email confirmation: ${requestError.message}`, "error");
@@ -929,6 +950,54 @@
       showNotice(accountNotice, `Could not resend confirmation: ${error.message}`, "error");
     } finally {
       resendConfirmationButton.disabled = false;
+    }
+  });
+
+  passwordRecoveryButton.addEventListener("click", async () => {
+    const email = String(loginForm.elements.email.value || "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showNotice(accountNotice, "Enter your email address first.", "error");
+      loginForm.elements.email.focus();
+      return;
+    }
+    passwordRecoveryButton.disabled = true;
+    try {
+      const result = await request("/api/connect/auth/recover", {
+        method: "POST",
+        body: { email }
+      });
+      showNotice(accountNotice, result.message, "success");
+    } catch (error) {
+      showNotice(accountNotice, `Could not request a password reset: ${error.message}`, "error");
+    } finally {
+      passwordRecoveryButton.disabled = false;
+    }
+  });
+
+  passwordUpdateForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const password = String(passwordUpdateForm.elements.password.value || "");
+    const confirmation = String(passwordUpdateForm.elements.password_confirmation.value || "");
+    if (password !== confirmation) {
+      showNotice(accountNotice, "The new passwords do not match.", "error");
+      return;
+    }
+    const button = passwordUpdateForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      await request("/api/connect/auth/update-password", {
+        method: "POST",
+        body: { password }
+      });
+      state.passwordRecovery = false;
+      passwordUpdateForm.reset();
+      passwordUpdateForm.hidden = true;
+      await loadAccount();
+      showNotice(accountNotice, "Your password has been updated. You are signed in.", "success");
+    } catch (error) {
+      showNotice(accountNotice, `Could not update your password: ${error.message}`, "error");
+    } finally {
+      button.disabled = false;
     }
   });
 

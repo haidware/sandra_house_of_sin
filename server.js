@@ -14,10 +14,12 @@ const connectAgeGateLifetimeSeconds = 12 * 60 * 60;
 const loginWindowMs = 15 * 60 * 1000;
 const maxLoginAttempts = 8;
 const maxConfirmationResendAttempts = 3;
+const maxPasswordRecoveryAttempts = 3;
 const maxUploadBytes = 8 * 1024 * 1024;
 const sessions = new Map();
 const loginAttempts = new Map();
 const confirmationResendAttempts = new Map();
+const passwordRecoveryAttempts = new Map();
 const blockedRootPaths = new Set([
   "node_modules",
   "package-lock.json",
@@ -181,6 +183,10 @@ function getLoginAttemptState(request) {
 
 function getConfirmationResendAttemptState(request) {
   return getAttemptState(request, confirmationResendAttempts);
+}
+
+function getPasswordRecoveryAttemptState(request) {
+  return getAttemptState(request, passwordRecoveryAttempts);
 }
 
 function timingSafeEqualStrings(candidate, expected) {
@@ -1229,6 +1235,54 @@ async function handlePublicConnectApi(request, response, requestUrl) {
       sent: true,
       message: "If this email needs confirmation, a new link has been sent. Check your inbox and spam folder."
     });
+    return;
+  }
+
+  if (pathname === "/api/connect/auth/recover" && request.method === "POST") {
+    if (!isSameOrigin(request)) throw new HttpError(403, "This password recovery request was rejected.");
+    if (!hasConfirmedConnectAge(request, config)) {
+      throw new HttpError(403, "Confirm that you are at least 18 before requesting a password reset.");
+    }
+    const { state } = getPasswordRecoveryAttemptState(request);
+    if (state.count >= maxPasswordRecoveryAttempts) {
+      const retryAfter = Math.max(1, Math.ceil((state.expiresAt - Date.now()) / 1000));
+      throw new HttpError(429, `Too many password reset requests. Try again in ${retryAfter} seconds.`);
+    }
+    const body = await readJsonBody(request, 8192);
+    const email = body && typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      throw new HttpError(400, "Enter a valid email address.");
+    }
+    state.count += 1;
+    try {
+      await connectAuthRequest(config, "recover", {
+        redirectTo: connectEmailRedirectUrl(),
+        body: { email }
+      });
+    } catch (error) {
+      if (!(error instanceof HttpError) || ![400, 401].includes(error.status)) throw error;
+    }
+    sendJson(response, 200, {
+      message: "If an account exists for that email, password reset instructions will be sent."
+    });
+    return;
+  }
+
+  if (pathname === "/api/connect/auth/update-password" && request.method === "POST") {
+    if (!isSameOrigin(request)) throw new HttpError(403, "This password update was rejected.");
+    const account = await connectSessionAccount(request, response, config);
+    if (!account) throw new HttpError(401, "Your password reset session has expired. Request a new reset email.");
+    const body = await readJsonBody(request, 8192);
+    const password = body && typeof body.password === "string" ? body.password : "";
+    if (password.length < 12 || password.length > 128) {
+      throw new HttpError(400, "Your new password must be between 12 and 128 characters.");
+    }
+    await connectAuthRequest(config, "user", {
+      method: "PUT",
+      accessToken: account.accessToken,
+      body: { password }
+    });
+    sendJson(response, 200, { updated: true });
     return;
   }
 

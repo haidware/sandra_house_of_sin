@@ -23,6 +23,7 @@
 .connect-section-heading > p:last-child { color: rgba(255,255,255,.76); font-size: 18px; line-height: 1.8; }
 .connect-auth-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,300px),1fr)); gap: 16px; }
 .connect-auth-card { display: grid; align-content: start; gap: 14px; padding: clamp(20px,4vw,30px); border: 1px solid rgba(211,181,111,.25); background: #151619; }
+.connect-password-reset-card { width: min(560px,100%); margin: 0 auto 24px; }
 .connect-auth-card h3, .connect-member-dashboard h3, .connect-member-media h3 { margin: 0; color: #f4f1e8; font-size: 30px; }
 .connect-auth-card > p, .connect-member-media > p { margin: 0; color: rgba(255,255,255,.64); font-size: 12px; line-height: 1.7; }
 .connect-auth-card label:not(.connect-auth-check) { display: grid; gap: 7px; color: #e8dfcf; font-size: 11px; }

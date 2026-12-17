@@ -44,6 +44,7 @@
   const messageNotice = document.querySelector("#connect-message-notice");
   const signupForm = document.querySelector("#connect-signup-form");
   const loginForm = document.querySelector("#connect-login-form");
+  const resendConfirmationButton = document.querySelector("#connect-resend-confirmation");
   const authForms = document.querySelector("#connect-auth-forms");
   const requestedAuthMode = new URLSearchParams(window.location.search).get("auth");
   const authMode = ["signup", "login"].includes(requestedAuthMode)
@@ -907,6 +908,27 @@
       showNotice(accountNotice, `Could not sign in: ${error.message}`, "error");
     } finally {
       button.disabled = false;
+    }
+  });
+
+  resendConfirmationButton.addEventListener("click", async () => {
+    const email = String(loginForm.elements.email.value || "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showNotice(accountNotice, "Enter your email address first.", "error");
+      loginForm.elements.email.focus();
+      return;
+    }
+    resendConfirmationButton.disabled = true;
+    try {
+      const result = await request("/api/connect/auth/resend-confirmation", {
+        method: "POST",
+        body: { email }
+      });
+      showNotice(accountNotice, result.message, "success");
+    } catch (error) {
+      showNotice(accountNotice, `Could not resend confirmation: ${error.message}`, "error");
+    } finally {
+      resendConfirmationButton.disabled = false;
     }
   });
 

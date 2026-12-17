@@ -28,6 +28,8 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
   });
   let signupPayload;
   let signupRedirectTo;
+  let resentSignupPayload;
+  let resendRedirectTo;
   let authRequests = 0;
   let inviteCodeUsed = false;
   let savedProfile;
@@ -69,6 +71,11 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
         expires_in: 3600,
         user: { id: userId, email: "private@example.test", confirmed_at: "2026-01-01T00:00:00Z" }
       });
+    }
+    if (url.pathname === "/auth/v1/resend") {
+      resentSignupPayload = JSON.parse(options.body);
+      resendRedirectTo = url.searchParams.get("redirect_to");
+      return Response.json({});
     }
     if (url.pathname.endsWith("/connect_signup_codes")) {
       return Response.json(!inviteCodeUsed && url.searchParams.get("code_hash") === `eq.${inviteCodeHash}`
@@ -236,6 +243,19 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
     const confirmationCookies = authCompletion.headers.get("set-cookie");
     assert.match(confirmationCookies, /connect_access=confirmed-access-token;.*HttpOnly/);
     assert.match(confirmationCookies, /connect_refresh=rotated-confirmation-refresh-token;.*HttpOnly/);
+
+    const resendConfirmation = await fetch(`${origin}/api/connect/auth/resend-confirmation`, {
+      method: "POST",
+      headers: { Origin: origin, Cookie: ageCookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: " PRIVATE@example.test " })
+    });
+    assert.equal(resendConfirmation.status, 200);
+    assert.equal((await resendConfirmation.json()).sent, true);
+    assert.deepEqual(resentSignupPayload, { type: "signup", email: "private@example.test" });
+    assert.equal(
+      resendRedirectTo,
+      "https://sandrahouseofsin-production.up.railway.app/ladies-connect.html?auth=login"
+    );
 
     const profileUpdate = await fetch(`${origin}/api/connect/me/profile`, {
       method: "PATCH",

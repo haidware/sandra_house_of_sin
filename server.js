@@ -13,9 +13,11 @@ const sessionLifetimeMs = 8 * 60 * 60 * 1000;
 const connectAgeGateLifetimeSeconds = 12 * 60 * 60;
 const loginWindowMs = 15 * 60 * 1000;
 const maxLoginAttempts = 8;
+const maxConfirmationResendAttempts = 3;
 const maxUploadBytes = 8 * 1024 * 1024;
 const sessions = new Map();
 const loginAttempts = new Map();
+const confirmationResendAttempts = new Map();
 const blockedRootPaths = new Set([
   "node_modules",
   "package-lock.json",
@@ -162,15 +164,23 @@ function clientAddress(request) {
   return request.socket.remoteAddress || "unknown";
 }
 
-function getLoginAttemptState(request) {
+function getAttemptState(request, attempts) {
   const key = clientAddress(request);
   const now = Date.now();
-  let state = loginAttempts.get(key);
+  let state = attempts.get(key);
   if (!state || state.expiresAt <= now) {
     state = { count: 0, expiresAt: now + loginWindowMs };
-    loginAttempts.set(key, state);
+    attempts.set(key, state);
   }
   return { key, state };
+}
+
+function getLoginAttemptState(request) {
+  return getAttemptState(request, loginAttempts);
+}
+
+function getConfirmationResendAttemptState(request) {
+  return getAttemptState(request, confirmationResendAttempts);
 }
 
 function timingSafeEqualStrings(candidate, expected) {
@@ -661,7 +671,7 @@ async function connectAuthRequest(config, resource, options = {}) {
   }
   if (!response.ok) {
     const message = data.msg || data.message || data.error_description || data.error;
-    const status = response.status === 401 ? 401 : response.status === 429 ? 429 : 400;
+    const status = response.status >= 500 ? 502 : response.status === 401 ? 401 : response.status === 429 ? 429 : 400;
     throw new HttpError(status, typeof message === "string" ? message.slice(0, 240) : "Member sign-in failed.");
   }
   return data;
@@ -1188,6 +1198,37 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     }
     setConnectSessionCookies(request, response, session);
     sendJson(response, 200, { authenticated: true });
+    return;
+  }
+
+  if (pathname === "/api/connect/auth/resend-confirmation" && request.method === "POST") {
+    if (!isSameOrigin(request)) throw new HttpError(403, "This confirmation request was rejected.");
+    if (!hasConfirmedConnectAge(request, config)) {
+      throw new HttpError(403, "Confirm that you are at least 18 before requesting a confirmation email.");
+    }
+    const { state } = getConfirmationResendAttemptState(request);
+    if (state.count >= maxConfirmationResendAttempts) {
+      const retryAfter = Math.max(1, Math.ceil((state.expiresAt - Date.now()) / 1000));
+      throw new HttpError(429, `Too many confirmation requests. Try again in ${retryAfter} seconds.`);
+    }
+    const body = await readJsonBody(request, 8192);
+    const email = body && typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      throw new HttpError(400, "Enter a valid email address.");
+    }
+    state.count += 1;
+    try {
+      await connectAuthRequest(config, "resend", {
+        redirectTo: connectEmailRedirectUrl(),
+        body: { type: "signup", email }
+      });
+    } catch (error) {
+      if (!(error instanceof HttpError) || ![400, 401].includes(error.status)) throw error;
+    }
+    sendJson(response, 200, {
+      sent: true,
+      message: "If this email needs confirmation, a new link has been sent. Check your inbox and spam folder."
+    });
     return;
   }
 

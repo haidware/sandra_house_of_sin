@@ -61,6 +61,15 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
         user: { id: userId, email: signupPayload.email }
       });
     }
+    if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "refresh_token") {
+      assert.deepEqual(JSON.parse(options.body), { refresh_token: "confirmation-refresh-token" });
+      return Response.json({
+        access_token: "confirmed-access-token",
+        refresh_token: "rotated-confirmation-refresh-token",
+        expires_in: 3600,
+        user: { id: userId, email: "private@example.test", confirmed_at: "2026-01-01T00:00:00Z" }
+      });
+    }
     if (url.pathname.endsWith("/connect_signup_codes")) {
       return Response.json(!inviteCodeUsed && url.searchParams.get("code_hash") === `eq.${inviteCodeHash}`
         ? [{ code_hash: inviteCodeHash }]
@@ -216,6 +225,17 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
     assert.equal(sessionBody.member.profile.fixed_charge_ngn, 50000);
     assert.equal(JSON.stringify(sessionBody).includes("private@example.test"), false);
     assert.equal(JSON.stringify(sessionBody).includes("1990-01-01"), false);
+
+    const authCompletion = await fetch(`${origin}/api/connect/auth/complete`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: "confirmation-refresh-token" })
+    });
+    assert.equal(authCompletion.status, 200);
+    assert.deepEqual(await authCompletion.json(), { authenticated: true });
+    const confirmationCookies = authCompletion.headers.get("set-cookie");
+    assert.match(confirmationCookies, /connect_access=confirmed-access-token;.*HttpOnly/);
+    assert.match(confirmationCookies, /connect_refresh=rotated-confirmation-refresh-token;.*HttpOnly/);
 
     const profileUpdate = await fetch(`${origin}/api/connect/me/profile`, {
       method: "PATCH",

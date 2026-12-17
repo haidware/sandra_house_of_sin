@@ -1162,6 +1162,35 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     return;
   }
 
+  if (pathname === "/api/connect/auth/complete" && request.method === "POST") {
+    if (!isSameOrigin(request)) throw new HttpError(403, "This sign-in request was rejected.");
+    const body = await readJsonBody(request, 8192);
+    const refreshToken = body && typeof body.refresh_token === "string" ? body.refresh_token.trim() : "";
+    if (!refreshToken || refreshToken.length > 4096) {
+      throw new HttpError(400, "The email confirmation link is invalid.");
+    }
+    let session;
+    try {
+      session = await connectAuthRequest(config, "token?grant_type=refresh_token", {
+        body: { refresh_token: refreshToken }
+      });
+    } catch (error) {
+      if (error instanceof HttpError && [400, 401].includes(error.status)) {
+        throw new HttpError(401, "This email confirmation link is invalid or expired. Request a new confirmation email.");
+      }
+      throw error;
+    }
+    if (!session.access_token || !session.refresh_token || !session.user) {
+      throw new HttpError(502, "Email confirmation returned an incomplete session.");
+    }
+    if (!session.user.email_confirmed_at && !session.user.confirmed_at) {
+      throw new HttpError(403, "Confirm your email before signing in.");
+    }
+    setConnectSessionCookies(request, response, session);
+    sendJson(response, 200, { authenticated: true });
+    return;
+  }
+
   if (pathname === "/api/connect/auth/signup" && request.method === "POST") {
     if (!isSameOrigin(request)) throw new HttpError(403, "This registration request was rejected.");
     if (!hasConfirmedConnectAge(request, config)) {

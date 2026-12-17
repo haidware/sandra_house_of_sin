@@ -438,6 +438,35 @@
     }
   }
 
+  async function completeAuthRedirect() {
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const refreshToken = params.get("refresh_token");
+    const type = params.get("type");
+    const error = params.get("error");
+    const errorDescription = params.get("error_description");
+    if (!params.has("access_token") && !refreshToken && !error && !errorDescription) return;
+
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.hash = "";
+    window.history.replaceState(null, "", cleanUrl);
+
+    if (error || errorDescription) {
+      showNotice(accountNotice, `Email confirmation failed: ${errorDescription || error}`, "error");
+      return;
+    }
+    if (type !== "signup" || !refreshToken) return;
+
+    try {
+      await request("/api/connect/auth/complete", {
+        method: "POST",
+        body: { refresh_token: refreshToken }
+      });
+      showNotice(accountNotice, "Your email is confirmed. You are now signed in.", "success");
+    } catch (requestError) {
+      showNotice(accountNotice, `Could not complete email confirmation: ${requestError.message}`, "error");
+    }
+  }
+
   async function loadPrivatePhoto(file) {
     if (typeof createImageBitmap === "function") {
       try {
@@ -1111,7 +1140,8 @@
   latestAdultDate.setUTCFullYear(latestAdultDate.getUTCFullYear() - 18);
   birthDateInput.max = latestAdultDate.toISOString().slice(0, 10);
 
-  request("/api/connect/age-gate/status")
+  completeAuthRedirect()
+    .then(() => request("/api/connect/age-gate/status"))
     .then(async (result) => {
       if (result.confirmed) {
         await showAgeGatedContent();

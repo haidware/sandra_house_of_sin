@@ -31,7 +31,7 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
   let authRequests = 0;
   let inviteCodeUsed = false;
   let savedProfile;
-  const uploadedVideoContentTypes = [];
+  const uploadedMediaContentTypes = [];
   const savedMedia = [];
   global.fetch = async (input, options = {}) => {
     const url = new URL(input);
@@ -42,7 +42,10 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       return Response.json({ signedURL: `/storage/v1/object/sign/ladies-connect-media/${objectPath}?token=temporary` });
     }
     if (url.pathname.includes("/storage/v1/object/ladies-connect-media/") && options.method === "POST") {
-      uploadedVideoContentTypes.push(options.headers["Content-Type"]);
+      uploadedMediaContentTypes.push({
+        contentType: options.headers["Content-Type"],
+        objectPath: url.pathname
+      });
       return Response.json({ Key: url.pathname });
     }
     if (url.pathname === "/auth/v1/signup") {
@@ -107,7 +110,10 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
         return Response.json([media]);
       }
       if (url.searchParams.get("select") === "id") {
-        return Response.json(savedMedia.map(({ id }) => ({ id })));
+        const mediaType = url.searchParams.get("media_type")?.slice(3);
+        return Response.json(savedMedia
+          .filter((media) => !mediaType || media.media_type === mediaType)
+          .map(({ id }) => ({ id })));
       }
       return Response.json(savedMedia);
     }
@@ -314,7 +320,10 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
       });
       assert.equal(videoUpload.status, 201, await videoUpload.text());
     }
-    assert.deepEqual(uploadedVideoContentTypes, Array(5).fill("video/quicktime"));
+    assert.deepEqual(
+      uploadedMediaContentTypes.map((media) => media.contentType),
+      Array(5).fill("video/quicktime")
+    );
     assert.equal(savedMedia.length, 5);
     assert.equal(savedMedia[0].media_type, "intro_video");
     assert.match(savedMedia[0].object_path, /\.mov$/);
@@ -331,12 +340,38 @@ test("Ladies Connect signup enforces age confirmation and keeps auth tokens in H
     assert.equal(sixthVideoUpload.status, 409);
     assert.match((await sixthVideoUpload.json()).error, /up to five videos/i);
 
+    const jpegUpload = await fetch(`${origin}/api/connect/me/media?type=photo`, {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        Cookie: `${ageCookie}; ${sessionCookie}`,
+        "Content-Type": "image/jpeg"
+      },
+      body: new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+    });
+    assert.equal(jpegUpload.status, 201, await jpegUpload.text());
+    const savedPhoto = savedMedia.find((media) => media.media_type === "photo");
+    assert.ok(savedPhoto);
+    assert.match(savedPhoto.object_path, /\.jpg$/);
+    assert.equal(uploadedMediaContentTypes[5].contentType, "image/jpeg");
+
+    const invalidPhotoType = await fetch(`${origin}/api/connect/me/media?type=photo`, {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        Cookie: `${ageCookie}; ${sessionCookie}`,
+        "Content-Type": "image/gif"
+      },
+      body: new Uint8Array([71, 73, 70])
+    });
+    assert.equal(invalidPhotoType.status, 415);
+
     const memberProfile = await fetch(`${origin}/api/connect/me`, {
       headers: { Cookie: `${ageCookie}; ${sessionCookie}` }
     });
     assert.equal(memberProfile.status, 200);
     const memberMedia = await memberProfile.json();
-    assert.equal(memberMedia.media.length, 5);
+    assert.equal(memberMedia.media.length, 6);
     assert.equal(memberMedia.media[0].media_type, "intro_video");
     assert.match(memberMedia.media[0].signed_url, /storage\/v1\/object\/sign\/ladies-connect-media/);
   } finally {

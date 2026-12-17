@@ -361,6 +361,9 @@
         const preview = document.createElement("img");
         preview.src = item.signed_url;
         preview.alt = "Your profile photo";
+        preview.addEventListener("error", () => {
+          preview.replaceWith(element("p", "connect-media-error", "Photo preview could not be loaded. Refresh and try again."));
+        }, { once: true });
         card.append(preview);
       } else {
         card.append(createVideoPlayer(item.signed_url, "Your introduction video"));
@@ -435,27 +438,65 @@
     }
   }
 
+  async function loadPrivatePhoto(file) {
+    if (typeof createImageBitmap === "function") {
+      try {
+        const bitmap = await createImageBitmap(file);
+        return { source: bitmap, close: () => bitmap.close() };
+      } catch {
+        // Fall back to the browser's image decoder for formats not handled by createImageBitmap.
+      }
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const image = await new Promise((resolve, reject) => {
+        const element = new Image();
+        element.onload = () => resolve(element);
+        element.onerror = () => reject(new Error("This photo could not be decoded."));
+        element.src = objectUrl;
+      });
+      return { source: image, close: () => URL.revokeObjectURL(objectUrl) };
+    } catch (error) {
+      URL.revokeObjectURL(objectUrl);
+      throw error;
+    }
+  }
+
+  async function canvasBlob(canvas, contentType, quality) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error("This photo could not be converted."));
+      }, contentType, quality);
+    });
+  }
+
   async function preparePrivatePhoto(file) {
-    if (!file.type.startsWith("image/") || !file.size || file.size > 10 * 1024 * 1024) {
+    const acceptedTypes = ["image/jpeg", "image/png", "image/webp"];
+    const extension = file.name.split(".").pop().toLowerCase();
+    const acceptedExtensions = ["jpg", "jpeg", "png", "webp"];
+    if ((!acceptedTypes.includes(file.type) && !acceptedExtensions.includes(extension))
+      || !file.size || file.size > 10 * 1024 * 1024) {
       throw new Error("Choose an image no larger than 10 MB.");
     }
-    const bitmap = await createImageBitmap(file);
+    const photo = await loadPrivatePhoto(file);
     try {
-      const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+      const scale = Math.min(1, 2048 / Math.max(photo.source.width, photo.source.height));
       const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.width = Math.max(1, Math.round(photo.source.width * scale));
+      canvas.height = Math.max(1, Math.round(photo.source.height * scale));
       const context = canvas.getContext("2d");
       if (!context) throw new Error("This photo could not be prepared privately.");
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      return await new Promise((resolve, reject) => {
-        canvas.toBlob((blob) => {
-          if (blob) resolve(blob);
-          else reject(new Error("Photo metadata could not be removed."));
-        }, "image/webp", 0.9);
-      });
+      context.drawImage(photo.source, 0, 0, canvas.width, canvas.height);
+      const webp = await canvasBlob(canvas, "image/webp", 0.9);
+      if (webp.type === "image/webp") return webp;
+      const jpeg = await canvasBlob(canvas, "image/jpeg", 0.9);
+      if (jpeg.type === "image/jpeg") return jpeg;
+      if (webp.type === "image/png") return webp;
+      throw new Error("This browser could not prepare the photo in a supported format.");
     } finally {
-      bitmap.close();
+      photo.close();
     }
   }
 
@@ -501,7 +542,7 @@
       const blob = await preparePrivatePhoto(file);
       await request("/api/connect/me/media?type=photo", {
         method: "POST",
-        headers: { "Content-Type": "image/webp" },
+        headers: { "Content-Type": blob.type },
         body: blob
       });
     }
@@ -554,6 +595,10 @@
       const image = document.createElement("img");
       image.src = cover.signed_url;
       image.alt = "";
+      image.addEventListener("error", () => {
+        profileCoverMedia.replaceChildren(element("p", "connect-profile-cover-empty", "This photo could not be loaded. Please try again later."));
+        profileAvatar.replaceChildren(element("span", "connect-profile-avatar-initial", profile.alias.slice(0, 1).toUpperCase()));
+      }, { once: true });
       profileCoverMedia.append(image);
       profileAvatar.append(image.cloneNode());
     } else {
@@ -581,6 +626,9 @@
         image.src = item.signed_url;
         image.alt = `Profile photo for ${profile.alias}`;
         image.loading = "lazy";
+        image.addEventListener("error", () => {
+          slide.replaceChildren(element("p", "connect-profile-carousel-empty", "This photo could not be loaded. Please try again later."));
+        }, { once: true });
         slide.append(image);
       } else {
         slide.append(createVideoPlayer(item.signed_url, `Profile video for ${profile.alias}`));
@@ -617,6 +665,9 @@
           image.src = item.signed_url;
           image.alt = `Profile photo ${index + 1} for ${profile.alias}`;
           image.loading = "lazy";
+          image.addEventListener("error", () => {
+            image.replaceWith(element("span", "connect-profile-image-error", "Photo unavailable"));
+          }, { once: true });
           tile.append(image);
           tile.append(element("span", "connect-profile-gallery-play", "Expand"));
         }

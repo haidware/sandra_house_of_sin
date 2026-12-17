@@ -1356,12 +1356,15 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     const mediaType = requestUrl.searchParams.get("type");
     const contentType = String(request.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
     const mediaConfig = mediaType === "photo"
-      ? { extensions: { "image/webp": "webp" }, maximumBytes: 10 * 1024 * 1024 }
+      ? {
+        extensions: { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" },
+        maximumBytes: 10 * 1024 * 1024
+      }
       : mediaType === "intro_video"
         ? { extensions: { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" }, maximumBytes: 50 * 1024 * 1024 }
         : null;
     if (!mediaConfig || !mediaConfig.extensions[contentType]) {
-      throw new HttpError(415, "Upload a metadata-stripped WebP photo or a non-identifying MP4, WebM, or MOV video.");
+      throw new HttpError(415, "Upload a metadata-stripped JPEG, PNG or WebP photo, or a non-identifying MP4, WebM or MOV video.");
     }
     const mediaQuery = new URLSearchParams({
       user_id: `eq.${account.member.user_id}`,

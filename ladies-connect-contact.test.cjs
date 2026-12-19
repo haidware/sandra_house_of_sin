@@ -5,7 +5,7 @@ const { createServer } = require("./server");
 
 const profileId = "649b3446-d1e2-4467-90de-05553c0a184f";
 
-test("profile introductions require a verified ₦5,000 payment bound to a public profile", async () => {
+test("profile introductions require a verified ₦10,000 payment bound to a public profile", async () => {
   const realFetch = global.fetch;
   const envNames = [
     "VITE_SUPABASE_URL",
@@ -115,13 +115,14 @@ test("profile introductions require a verified ₦5,000 payment bound to a publi
     assert.equal(checkoutResponse.status, 200, JSON.stringify(checkout));
     assert.equal(checkout.authorization_url, "https://checkout.paystack.com/intro-access");
     assert.equal(initialized.email, "guest@example.com");
-    assert.equal(initialized.amount, "500000");
+    assert.equal(initialized.amount, "1000000");
     assert.equal(initialized.currency, "NGN");
     assert.equal(initialized.callback_url, `${origin}/ladies-connect.html?introduction=complete`);
     assert.equal(initialized.metadata.purpose, "profile_introduction");
     assert.equal(initialized.metadata.profile_id, profileId);
     assert.match(initialized.metadata.request_token, /^[A-Za-z0-9_-]{43}$/);
     assert.equal(contactRequest.profile_alias, "Nova");
+    assert.equal(contactRequest.amount, 10000);
     assert.equal(
       contactRequest.request_token_hash,
       crypto.createHash("sha256").update(initialized.metadata.request_token).digest("hex")
@@ -137,7 +138,7 @@ test("profile introductions require a verified ₦5,000 payment bound to a publi
     assert.equal(wrongAmount.status, 409);
     assert.equal(contactRequest.status, "pending");
 
-    verifiedAmount = 500000;
+    verifiedAmount = 1000000;
     const paid = await verify();
     const result = await paid.json();
     assert.equal(paid.status, 200, JSON.stringify(result));
@@ -147,12 +148,22 @@ test("profile introductions require a verified ₦5,000 payment bound to a publi
     assert.equal(whatsappUrl.hostname, "wa.me");
     assert.equal(whatsappUrl.pathname, "/2348012345678");
     assert.match(whatsappUrl.searchParams.get("text"), /Nova/);
+    assert.match(whatsappUrl.searchParams.get("text"), /₦10,000/);
     assert.match(whatsappUrl.searchParams.get("text"), /ref-intro-123/);
     assert.match(whatsappUrl.searchParams.get("text"), /Profile ID:/);
 
     const replay = await verify();
     assert.equal(replay.status, 200);
     assert.equal((await replay.json()).whatsapp_url, result.whatsapp_url);
+
+    contactRequest = { ...contactRequest, amount: 5000, status: "pending" };
+    verifiedAmount = 500000;
+    const legacyPayment = await verify();
+    assert.equal(legacyPayment.status, 200);
+    assert.match(
+      new URL((await legacyPayment.json()).whatsapp_url).searchParams.get("text"),
+      /₦5,000/
+    );
 
     adminWhatsappNumber = "";
     const noAdminNumber = await fetch(`${origin}/api/connect/contact/initialize`, {

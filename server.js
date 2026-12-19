@@ -11,6 +11,7 @@ const connectAccessCookieName = "sandra_connect_access";
 const connectRefreshCookieName = "sandra_connect_refresh";
 const sessionLifetimeMs = 8 * 60 * 60 * 1000;
 const connectAgeGateLifetimeSeconds = 12 * 60 * 60;
+const profileIntroductionFeeNgn = 10000;
 const loginWindowMs = 15 * 60 * 1000;
 const maxLoginAttempts = 8;
 const maxConfirmationResendAttempts = 3;
@@ -1012,7 +1013,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
       method: "POST",
       body: {
         email,
-        amount: "500000",
+        amount: String(profileIntroductionFeeNgn * 100),
         currency: "NGN",
         callback_url: new URL("/ladies-connect.html?introduction=complete", origin).href,
         metadata: {
@@ -1047,7 +1048,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
           profile_id: profileId,
           profile_alias: profiles[0].display_name,
           request_token_hash: crypto.createHash("sha256").update(requestToken).digest("hex"),
-          amount: 5000,
+          amount: profileIntroductionFeeNgn,
           currency: "NGN",
           status: "pending"
         },
@@ -1110,7 +1111,7 @@ async function handlePublicConnectApi(request, response, requestUrl) {
     if (transaction.reference !== reference
       || transaction.currency !== "NGN"
       || transaction.amount !== contactRequest.amount * 100
-      || contactRequest.amount !== 5000
+      || ![5000, profileIntroductionFeeNgn].includes(contactRequest.amount)
       || contactRequest.currency !== "NGN"
       || !metadata
       || metadata.purpose !== "profile_introduction"
@@ -1150,9 +1151,10 @@ async function handlePublicConnectApi(request, response, requestUrl) {
 
     const origin = new URL(request.headers.origin);
     const whatsappUrl = new URL(`https://wa.me/${adminNumber}`);
+    const paidAmount = `₦${new Intl.NumberFormat("en-NG").format(contactRequest.amount)}`;
     whatsappUrl.searchParams.set(
       "text",
-      `I paid ₦5,000 for an introduction to ${contactRequest.profile_alias} on House of Sin. Profile ID: ${contactRequest.profile_id}. Paystack reference: ${reference}. Please connect me with this profile on WhatsApp. ${new URL("/ladies-connect.html#discover", origin).href}`
+      `I paid ${paidAmount} for an introduction to ${contactRequest.profile_alias} on House of Sin. Profile ID: ${contactRequest.profile_id}. Paystack reference: ${reference}. Please connect me with this profile on WhatsApp. ${new URL("/ladies-connect.html#discover", origin).href}`
     );
     sendJson(response, 200, { verified: true, whatsapp_url: whatsappUrl.href });
     return;

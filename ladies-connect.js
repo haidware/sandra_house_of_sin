@@ -867,7 +867,7 @@
 
   function openMessageDialog(profile) {
     state.messageProfile = profile;
-    messageProfileLabel.textContent = `To message ${profile.alias}, continue to the secure ₦5,000 Paystack checkout. After payment, the admin connects you on WhatsApp.`;
+    messageProfileLabel.textContent = `To message ${profile.alias}, continue to the secure ₦10,000 Paystack checkout. After payment, the admin connects you on WhatsApp.`;
     messageForm.reset();
     showNotice(messageNotice, "");
     messageDialog.showModal();

@@ -183,6 +183,12 @@
 .connect-message-dialog .connect-auth-card input { color-scheme: dark; }
 .connect-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
 .connect-dialog-heading h2 { margin: 0; font-size: 36px; }
+.connect-share-dialog .connect-dialog-heading { margin-bottom: 16px; }
+.connect-share-link-label { display: block; margin-bottom: 8px; color: #e8dfcf; font-size: 12px; }
+.connect-share-link-row { display: flex; gap: 8px; }
+.connect-share-link-row input { width: 100%; min-width: 0; min-height: 44px; padding: 10px; border: 1px solid rgba(255,255,255,.2); color: #fff; background: #0b0c0e; font-size: 13px; }
+.connect-share-dialog > .connect-notice { min-height: 20px; }
+.connect-share-dialog > #connect-profile-share-native { width: 100%; }
 .connect-auth-page #connect-content > :not(#join) { display: none !important; }
 .connect-auth-page .connect-age-gate { background: radial-gradient(ellipse at 70% 20%,rgba(150,0,18,.2),transparent 42%),#090909; }
 .connect-auth-page .connect-age-panel { border-color: rgba(207,24,44,.48); background: linear-gradient(145deg,#191416,#101010); }

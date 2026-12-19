@@ -37,6 +37,12 @@
   const profileMessageButton = document.querySelector("#connect-profile-message");
   const profileShareButton = document.querySelector("#connect-profile-share");
   const profileBackButton = document.querySelector("#connect-profile-back");
+  const profileShareDialog = document.querySelector("#connect-profile-share-dialog");
+  const profileShareLink = document.querySelector("#connect-profile-share-link");
+  const profileShareCopy = document.querySelector("#connect-profile-share-copy");
+  const profileShareNative = document.querySelector("#connect-profile-share-native");
+  const profileShareClose = document.querySelector("#connect-profile-share-close");
+  const profileShareNotice = document.querySelector("#connect-profile-share-notice");
   const messageDialog = document.querySelector("#connect-message-dialog");
   const messageForm = document.querySelector("#connect-message-form");
   const messageClose = document.querySelector("#connect-message-close");
@@ -129,38 +135,56 @@
     button.append(svg);
   }
 
-  function createShareButton(profile, noticeTarget) {
+  function createShareButton(profile) {
     const button = element("button", "button button-outline connect-share-button");
     button.type = "button";
     button.setAttribute("aria-label", `Share ${profile.alias}'s profile`);
     appendShareIcon(button);
-    button.addEventListener("click", () => shareProfile(profile, noticeTarget));
+    button.addEventListener("click", () => shareProfile(profile));
     return button;
   }
 
-  async function shareProfile(profile, noticeTarget) {
-    const url = new URL(window.location.href);
-    url.search = "";
+  function shareProfile(profile) {
+    const url = new URL(window.location.pathname, window.location.origin);
     url.searchParams.set("profile", profile.id);
-    url.hash = "";
-    const shareData = {
-      title: `${profile.alias} | House of Sin`,
-      text: `View ${profile.alias}'s profile on House of Sin.`,
-      url: url.href
-    };
+    profileShareLink.value = url.href;
+    profileShareDialog.dataset.profileAlias = profile.alias;
+    profileShareNative.hidden = typeof navigator.share !== "function";
+    showNotice(profileShareNotice, "");
+    profileShareDialog.showModal();
+  }
+
+  async function copyProfileShareLink() {
     try {
-      if (typeof navigator.share === "function") {
-        await navigator.share(shareData);
-        return;
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(profileShareLink.value);
+      } else {
+        profileShareLink.focus();
+        profileShareLink.select();
+        if (!document.execCommand("copy")) {
+          throw new Error("Copy is unavailable in this browser.");
+        }
       }
-      if (!navigator.clipboard || !window.isSecureContext) {
-        throw new Error("Sharing is not supported on this device.");
-      }
-      await navigator.clipboard.writeText(shareData.url);
-      showNotice(noticeTarget, "Profile link copied to clipboard.", "success");
+      showNotice(profileShareNotice, "Profile link copied. You can now paste it into a message.", "success");
     } catch (error) {
-      if (error.name === "AbortError") return;
-      showNotice(noticeTarget, `Could not share this profile: ${error.message}`, "error");
+      profileShareLink.focus();
+      profileShareLink.select();
+      showNotice(profileShareNotice, `Could not copy the link automatically: ${error.message} The link is selected so you can copy it manually.`, "error");
+    }
+  }
+
+  async function shareProfileLink() {
+    try {
+      const alias = profileShareDialog.dataset.profileAlias || "this sister";
+      await navigator.share({
+        title: `${alias} | House of Sin`,
+        text: `View ${alias}'s profile on House of Sin.`,
+        url: profileShareLink.value
+      });
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        showNotice(profileShareNotice, `Could not open the share options: ${error.message}`, "error");
+      }
     }
   }
 
@@ -273,7 +297,7 @@
         showNotice(profileDetailNotice, `Could not open this profile: ${error.message}`, "error");
       });
     });
-    actions.append(viewProfile, createShareButton(profile, feedNotice));
+    actions.append(viewProfile, createShareButton(profile));
     copy.append(actions);
     card.append(copy);
     return card;
@@ -1166,7 +1190,13 @@
   });
   appendShareIcon(profileShareButton);
   profileShareButton.addEventListener("click", () => {
-    if (state.activeProfile) shareProfile(state.activeProfile, profileDetailNotice);
+    if (state.activeProfile) shareProfile(state.activeProfile);
+  });
+  profileShareCopy.addEventListener("click", copyProfileShareLink);
+  profileShareNative.addEventListener("click", shareProfileLink);
+  profileShareClose.addEventListener("click", () => profileShareDialog.close());
+  profileShareDialog.addEventListener("click", (event) => {
+    if (event.target === profileShareDialog) profileShareDialog.close();
   });
   profileMessageButton.addEventListener("click", () => {
     if (state.activeProfile) openMessageDialog(state.activeProfile);

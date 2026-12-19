@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css?v=20261213">
-    <link rel="stylesheet" href="ladies-connect.css?v=20261216-optional-charges">
+    <link rel="stylesheet" href="ladies-connect.css?v=20261219-profile-share">
   </head>
   <body class="connect-page">
     <header class="nav-wrap">
@@ -290,6 +290,23 @@
 
       </div>
 
+      <dialog class="connect-dialog connect-share-dialog" id="connect-profile-share-dialog" aria-labelledby="connect-profile-share-title">
+        <div class="connect-dialog-heading">
+          <div>
+            <p class="connect-kicker">SHARE PROFILE</p>
+            <h2 id="connect-profile-share-title">Share this sister</h2>
+          </div>
+          <button class="button button-outline" id="connect-profile-share-close" type="button">Close</button>
+        </div>
+        <label class="connect-share-link-label" for="connect-profile-share-link">Profile link</label>
+        <div class="connect-share-link-row">
+          <input id="connect-profile-share-link" type="url" readonly>
+          <button class="button button-gold" id="connect-profile-share-copy" type="button">Copy link</button>
+        </div>
+        <p class="connect-notice" id="connect-profile-share-notice" role="status" aria-live="polite"></p>
+        <button class="button button-outline" id="connect-profile-share-native" type="button">More sharing options</button>
+      </dialog>
+
       <dialog class="connect-dialog connect-message-dialog" id="connect-message-dialog" aria-labelledby="connect-message-title">
         <div class="connect-dialog-heading">
           <div>
@@ -319,6 +336,6 @@
     </footer>
 
     <script src="script.js?v=20261213"></script>
-    <script src="ladies-connect.js?v=20261217-jpeg-upload"></script>
+    <script src="ladies-connect.js?v=20261219-profile-share"></script>
   </body>
 </html>

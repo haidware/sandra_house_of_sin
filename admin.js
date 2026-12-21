@@ -721,6 +721,65 @@ async function loadStaffCodeStatus() {
     : "No staff code has been generated.";
 }
 
+async function loadTicketSalesSummary() {
+  const refreshButton = document.querySelector("#ticket-sales-refresh");
+  const totals = document.querySelector("#ticket-sales-totals");
+  const summary = document.querySelector("#ticket-sales-summary");
+  const status = document.querySelector("#ticket-sales-status");
+  refreshButton.disabled = true;
+  status.classList.remove("is-error");
+  status.textContent = "Loading ticket counts…";
+  summary.replaceChildren();
+  totals.replaceChildren();
+  try {
+    const data = await adminRequest("/api/admin/tickets/summary");
+    const numberFormat = new Intl.NumberFormat();
+    for (const [label, value] of [
+      ["Sold", data.total_sold],
+      ["Unsold", data.total_unsold]
+    ]) {
+      const metric = document.createElement("article");
+      metric.className = "ticket-sales-total";
+      const heading = document.createElement("span");
+      heading.textContent = label;
+      const count = document.createElement("strong");
+      count.textContent = numberFormat.format(value);
+      metric.append(heading, count);
+      totals.append(metric);
+    }
+
+    status.textContent = "Sold includes paid and checked-in tickets. Unsold includes tickets awaiting payment.";
+    if (!data.rows.length) {
+      summary.textContent = "No event packages found.";
+      return;
+    }
+    for (const row of data.rows) {
+      const card = document.createElement("article");
+      card.className = "ticket-sales-row";
+      const heading = document.createElement("h3");
+      heading.textContent = `${row.event_title} · ${row.package_name}`;
+      const counts = document.createElement("div");
+      counts.className = "ticket-sales-counts";
+      for (const [label, value] of [["Sold", row.sold], ["Unsold", row.unsold]]) {
+        const count = document.createElement("p");
+        const countLabel = document.createElement("span");
+        countLabel.textContent = label;
+        const countValue = document.createElement("strong");
+        countValue.textContent = numberFormat.format(value);
+        count.append(countLabel, countValue);
+        counts.append(count);
+      }
+      card.append(heading, counts);
+      summary.append(card);
+    }
+  } catch (error) {
+    status.classList.add("is-error");
+    status.textContent = `Could not load ticket counts: ${error.message}`;
+  } finally {
+    refreshButton.disabled = false;
+  }
+}
+
 async function initializeAdmin() {
   try {
     const session = await adminRequest("/api/admin/session");
@@ -785,6 +844,7 @@ document.querySelector("#ticket-staff-generate-code").addEventListener("click", 
     button.disabled = false;
   }
 });
+document.querySelector("#ticket-sales-refresh").addEventListener("click", loadTicketSalesSummary);
 eventForm.addEventListener("submit", async (event) => {
   try {
     await saveEvent(event);
@@ -833,6 +893,7 @@ document.querySelectorAll("[data-admin-tab]").forEach((button) => {
       panel.classList.toggle("is-active", active);
       panel.hidden = !active;
     });
+    if (tabName === "tickets") loadTicketSalesSummary();
   });
 });
 

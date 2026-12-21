@@ -26,8 +26,20 @@ test("staff ticket batches require payment before one-time entry", async () => {
     price: 60000,
     is_active: true
   };
+  const items = [
+    item,
+    {
+      id: "0201b662-0df3-4368-a3a1-2be15930ac17",
+      event_id: event.id,
+      slug: "premium",
+      name: "Premium",
+      price: 80000,
+      is_active: true
+    }
+  ];
   const settings = { id: 1, staff_access_code_hash: null, updated_at: null };
   const tickets = [];
+  const ticketSummaryRanges = [];
   let initialized = null;
   let paymentReference = "";
   Object.assign(process.env, {
@@ -59,11 +71,12 @@ test("staff ticket batches require payment before one-time entry", async () => {
         return Response.json(matches ? [event] : []);
       }
       if (url.pathname.endsWith("/event_packages")) {
-        const matches = (!query.get("id") || query.get("id") === `eq.${item.id}`)
+        const matches = items.filter((candidate) =>
+          (!query.get("id") || query.get("id") === `eq.${candidate.id}`)
           && (!query.get("event_id") || query.get("event_id") === `eq.${event.id}`)
-          && (!query.get("slug") || query.get("slug") === `eq.${item.slug}`)
-          && (!query.get("is_active") || query.get("is_active") === "eq.true");
-        return Response.json(matches ? [item] : []);
+          && (!query.get("slug") || query.get("slug") === `eq.${candidate.slug}`)
+          && (!query.get("is_active") || query.get("is_active") === "eq.true"));
+        return Response.json(matches);
       }
       if (url.pathname.endsWith("/event_tickets")) {
         if (options.method === "POST") {
@@ -96,7 +109,21 @@ test("staff ticket batches require payment before one-time entry", async () => {
           changed.forEach((ticket) => Object.assign(ticket, updates));
           return Response.json(changed.map(({ id }) => ({ id })));
         }
-        return Response.json(tickets.filter(matches));
+        const matchingTickets = tickets.filter(matches);
+        const range = options.headers && options.headers.Range;
+        if (range) {
+          const [start, end] = range.split("-").map(Number);
+          ticketSummaryRanges.push(start);
+          const page = matchingTickets.slice(start, end + 1);
+          const contentRange = matchingTickets.length
+            ? `${start}-${Math.min(end, matchingTickets.length - 1)}/${matchingTickets.length}`
+            : "*/0";
+          return new Response(JSON.stringify(page), {
+            status: 206,
+            headers: { "Content-Range": contentRange }
+          });
+        }
+        return Response.json(matchingTickets);
       }
       throw new Error(`Unexpected Supabase request: ${url.pathname}`);
     }
@@ -172,6 +199,30 @@ test("staff ticket batches require payment before one-time entry", async () => {
     assert.ok(batch.tickets.every((ticket) => /^data:image\/png;base64,/.test(ticket.qr_code)));
     assert.ok(tickets.every((ticket) => ticket.status === "pending" && ticket.payment_method === null));
 
+    tickets.push(...Array.from({ length: 1001 }, () => ({
+      id: crypto.randomUUID(),
+      event_id: event.id,
+      package_id: item.id,
+      status: "pending"
+    })));
+    const getAdmin = (path) => fetch(`${origin}${path}`, {
+      headers: { Cookie: adminCookie }
+    });
+    const initialSummaryResponse = await getAdmin("/api/admin/tickets/summary");
+    const initialSummary = await initialSummaryResponse.json();
+    assert.equal(initialSummaryResponse.status, 200, JSON.stringify(initialSummary));
+    assert.equal(initialSummary.total_sold, 0);
+    assert.equal(initialSummary.total_unsold, 1003);
+    assert.ok(ticketSummaryRanges.includes(1000), "summary must load beyond the first 1000 tickets");
+    assert.deepEqual(initialSummary.rows.find((row) => row.package_id === items[1].id), {
+      event_id: event.id,
+      event_title: event.title,
+      package_id: items[1].id,
+      package_name: items[1].name,
+      sold: 0,
+      unsold: 0
+    });
+
     const unauthorized = await request("/api/tickets/staff/cash", {
       ticket_token: batch.tickets[0].ticket_code
     });
@@ -242,6 +293,13 @@ test("staff ticket batches require payment before one-time entry", async () => {
     assert.equal(paidPaystackTicket.ticket_status, "paid");
     assert.equal(paidPaystackTicket.payment_method, "paystack");
     assert.equal(tickets[1].status, "paid");
+
+    const finalSummaryResponse = await getAdmin("/api/admin/tickets/summary");
+    const finalSummary = await finalSummaryResponse.json();
+    assert.equal(finalSummaryResponse.status, 200, JSON.stringify(finalSummary));
+    assert.equal(finalSummary.total_sold, 2);
+    assert.equal(finalSummary.total_unsold, 1001);
+    assert.equal(finalSummary.rows.find((row) => row.package_id === item.id).sold, 2);
   } finally {
     global.fetch = realFetch;
     for (const [key, value] of Object.entries(env)) {

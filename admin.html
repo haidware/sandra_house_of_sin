@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=20261211">
-  <link rel="stylesheet" href="admin.css?v=20261206">
+  <link rel="stylesheet" href="admin.css?v=20261221-ticket-sales">
   <link rel="stylesheet" href="admin-connect.css?v=20261215-member-controls">
 </head>
 <body class="inner-page admin-page">
@@ -146,6 +146,15 @@
       </section>
 
       <section class="admin-panel" data-admin-panel="tickets" hidden>
+        <section class="admin-list-panel ticket-sales-panel">
+          <div class="admin-list-heading">
+            <div><p class="kicker">TICKET INVENTORY</p><h2>Sales summary</h2></div>
+            <button class="button button-outline" id="ticket-sales-refresh" type="button">Refresh counts</button>
+          </div>
+          <div class="ticket-sales-totals" id="ticket-sales-totals" aria-label="Ticket totals"></div>
+          <p class="admin-empty" id="ticket-sales-status" role="status" aria-live="polite">Ticket counts load when this tab is opened.</p>
+          <div class="ticket-sales-list" id="ticket-sales-summary"></div>
+        </section>
         <section class="admin-list-panel ticket-staff-code-panel">
           <div class="admin-list-heading">
             <div><p class="kicker">STAFF ACCESS</p><h2>Staff sale code</h2></div>
@@ -221,7 +230,7 @@
       </section>
     </section>
   </main>
-  <script src="admin.js?v=20261221-tickets"></script>
+  <script src="admin.js?v=20261221-ticket-sales"></script>
   <script src="admin-tickets.js?v=20261221-tickets"></script>
   <script src="admin-connect.js?v=20261215-member-controls"></script>
 </body>

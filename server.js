@@ -472,6 +472,7 @@ function supabaseHeaders(config, prefer) {
 async function supabaseRequest(config, resource, options = {}) {
   const endpoint = new URL(`/rest/v1/${resource}`, config.supabaseUrl);
   const headers = supabaseHeaders(config, options.prefer);
+  if (options.headers) Object.assign(headers, options.headers);
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
 
   let response;
@@ -499,7 +500,47 @@ async function supabaseRequest(config, resource, options = {}) {
       : `Supabase request failed (${response.status}).`;
     throw new HttpError(502, message);
   }
+  if (options.includeHeaders) return { data, headers: response.headers };
   return data;
+}
+
+async function getAllTicketRowsForSummary(config) {
+  const rows = [];
+  let totalCount = null;
+  let offset = 0;
+  const pageSize = 1000;
+
+  while (totalCount === null || offset < totalCount) {
+    const result = await supabaseRequest(
+      config,
+      "event_tickets?select=event_id,package_id,status&order=id.asc",
+      {
+        prefer: "count=exact",
+        headers: {
+          Range: `${offset}-${offset + pageSize - 1}`,
+          "Range-Unit": "items"
+        },
+        includeHeaders: true
+      }
+    );
+    const contentRange = result.headers.get("content-range") || "";
+    const totalMatch = contentRange.match(/\/(\d+)$/);
+    const total = totalMatch ? Number(totalMatch[1]) : NaN;
+    if (!Number.isSafeInteger(total) || total < 0) {
+      throw new HttpError(502, "Supabase did not return an exact ticket count.");
+    }
+    if (totalCount !== null && total !== totalCount) {
+      throw new HttpError(502, "Ticket records changed while the summary was loading. Refresh and try again.");
+    }
+    totalCount = total;
+    const pageRows = Array.isArray(result.data) ? result.data : [];
+    if (!pageRows.length && offset < totalCount) {
+      throw new HttpError(502, "Could not load all ticket records for the summary.");
+    }
+    rows.push(...pageRows);
+    offset += pageRows.length;
+  }
+  return rows;
 }
 
 function storageObjectUrl(config, objectPath, bucket = "sandra-site-media") {
@@ -3158,6 +3199,41 @@ async function handleAdminApi(request, response, requestUrl) {
   if (pathname.startsWith("/api/admin/connect/")) {
     const handled = await handleConnectAdminApi(pathname, request, response, config);
     if (handled) return;
+  }
+
+  if (pathname === "/api/admin/tickets/summary" && request.method === "GET") {
+    const [events, packages, ticketRows] = await Promise.all([
+      supabaseRequest(config, "events?select=id,title"),
+      supabaseRequest(config, "event_packages?select=id,event_id,name"),
+      getAllTicketRowsForSummary(config)
+    ]);
+    const eventTitles = new Map((events || []).map((event) => [event.id, event.title]));
+    const rows = (packages || []).map((item) => ({
+      event_id: item.event_id,
+      event_title: eventTitles.get(item.event_id),
+      package_id: item.id,
+      package_name: item.name,
+      sold: 0,
+      unsold: 0
+    }));
+    if (rows.some((row) => typeof row.event_title !== "string" || typeof row.package_name !== "string")) {
+      throw new HttpError(502, "Could not load event package details for the ticket summary.");
+    }
+    const packageRows = new Map(rows.map((row) => [row.package_id, row]));
+    for (const ticket of ticketRows) {
+      const row = packageRows.get(ticket.package_id);
+      if (!row || row.event_id !== ticket.event_id) continue;
+      if (ticket.status === "pending") row.unsold += 1;
+      else if (ticket.status === "paid" || ticket.status === "used") row.sold += 1;
+    }
+    rows.sort((a, b) => a.event_title.localeCompare(b.event_title)
+      || a.package_name.localeCompare(b.package_name));
+    sendJson(response, 200, {
+      total_sold: rows.reduce((total, row) => total + row.sold, 0),
+      total_unsold: rows.reduce((total, row) => total + row.unsold, 0),
+      rows
+    });
+    return;
   }
 
   if (pathname === "/api/admin/tickets/staff-code" && request.method === "GET") {

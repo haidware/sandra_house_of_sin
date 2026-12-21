@@ -114,6 +114,7 @@ function slugify(value) {
 function addPackageRow(packageData) {
   const row = document.createElement("fieldset");
   row.className = "package-editor-row";
+  row.dataset.packageId = packageData.id || "";
 
   const nameLabel = document.createElement("label");
   nameLabel.textContent = "Package name";
@@ -175,7 +176,86 @@ function addPackageRow(packageData) {
   removeButton.textContent = "Remove package";
   removeButton.addEventListener("click", () => row.remove());
 
-  row.append(nameLabel, priceLabel, descriptionLabel, inclusionsLabel, bookingUrlLabel, removeButton);
+  const quantityLabel = document.createElement("label");
+  quantityLabel.className = "package-qr-quantity";
+  quantityLabel.textContent = "Number of printable tickets";
+  const quantityInput = document.createElement("input");
+  quantityInput.type = "number";
+  quantityInput.min = "1";
+  quantityInput.max = "100";
+  quantityInput.step = "1";
+  quantityInput.value = "1";
+  quantityInput.required = true;
+  quantityLabel.append(quantityInput);
+
+  const qrButton = document.createElement("button");
+  qrButton.type = "button";
+  qrButton.className = "button button-outline package-qr-button";
+  qrButton.textContent = "Generate ticket QR batch";
+  qrButton.disabled = !packageData.id;
+  const qrResult = document.createElement("div");
+  qrResult.className = "package-qr-result";
+  qrResult.hidden = true;
+  qrButton.addEventListener("click", async () => {
+    const eventSlug = eventForm.elements.slug.value.trim();
+    const packageSlug = slugify(nameInput.value);
+    if (!eventForm.elements.id.value || !eventSlug || !packageSlug) {
+      showNotice("Save the event and package before generating printable ticket QRs.", "error");
+      return;
+    }
+    const quantity = Number(quantityInput.value);
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100) {
+      showNotice("Choose a ticket batch size between 1 and 100.", "error");
+      return;
+    }
+    qrButton.disabled = true;
+    qrButton.textContent = "Generating QR…";
+    try {
+      const result = await adminRequest("/api/admin/tickets/package-qr", {
+        method: "POST",
+        body: { event_slug: eventSlug, package_slug: packageSlug, quantity }
+      });
+      const instruction = document.createElement("p");
+      instruction.textContent = "Print one unique QR on each ticket. Staff must mark it paid by cash or confirm Paystack before it is valid for entry.";
+      const ticketList = document.createElement("div");
+      ticketList.className = "package-qr-ticket-list";
+      result.tickets.forEach((ticket) => {
+        const card = document.createElement("figure");
+        card.className = "package-qr-ticket";
+        const image = document.createElement("img");
+        image.src = ticket.qr_code;
+        image.alt = `Ticket ${ticket.number} QR for ${result.event_title}, ${result.package_name}`;
+        const caption = document.createElement("figcaption");
+        caption.textContent = `${result.event_title} · ${result.package_name} · ₦${Number(result.amount).toLocaleString("en-NG")} · Ticket ${ticket.number}`;
+        const download = document.createElement("a");
+        download.href = ticket.qr_code;
+        download.download = `${eventSlug}-${packageSlug}-ticket-${ticket.number}.png`;
+        download.textContent = "Download ticket QR";
+        card.append(image, caption, download);
+        ticketList.append(card);
+      });
+      qrResult.replaceChildren(instruction, ticketList);
+      qrResult.hidden = false;
+      showNotice(`${result.tickets.length} unique printable ticket QR${result.tickets.length === 1 ? "" : "s"} generated.`, "success");
+    } catch (error) {
+      showNotice(`Could not generate package QR: ${error.message}`, "error");
+    } finally {
+      qrButton.disabled = false;
+      qrButton.textContent = "Generate ticket QR batch";
+    }
+  });
+
+  row.append(
+    nameLabel,
+    priceLabel,
+    descriptionLabel,
+    inclusionsLabel,
+    bookingUrlLabel,
+    quantityLabel,
+    qrButton,
+    qrResult,
+    removeButton
+  );
   packageList.append(row);
 }
 
@@ -624,12 +704,21 @@ async function showWorkspace(authenticated) {
   try {
     await loadEvents();
     await loadGallery();
+    await loadStaffCodeStatus();
     if (eventsCache.length) await selectEvent(eventsCache[0].id);
     else resetEventForm();
     showNotice("Signed in. Published changes appear on the website.", "success");
   } catch (error) {
     showNotice(`Could not load site content: ${error.message}`, "error");
   }
+}
+
+async function loadStaffCodeStatus() {
+  const status = await adminRequest("/api/admin/tickets/staff-code");
+  const message = document.querySelector("#ticket-staff-code-status");
+  message.textContent = status.configured
+    ? `A staff code is active${status.updated_at ? ` (last rotated ${new Date(status.updated_at).toLocaleString()})` : ""}.`
+    : "No staff code has been generated.";
 }
 
 async function initializeAdmin() {
@@ -678,6 +767,24 @@ signOutButton.addEventListener("click", async () => {
 
 document.querySelector("#new-event").addEventListener("click", resetEventForm);
 document.querySelector("#add-package").addEventListener("click", () => addPackageRow({}));
+document.querySelector("#ticket-staff-generate-code").addEventListener("click", async () => {
+  const button = document.querySelector("#ticket-staff-generate-code");
+  const output = document.querySelector("#ticket-staff-code-result");
+  button.disabled = true;
+  output.textContent = "Generating a new staff code…";
+  try {
+    const result = await adminRequest("/api/admin/tickets/staff-code", {
+      method: "POST",
+      body: {}
+    });
+    output.textContent = `Share this code privately. It is shown only once: ${result.code}`;
+    await loadStaffCodeStatus();
+  } catch (error) {
+    output.textContent = `Could not generate staff code: ${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
 eventForm.addEventListener("submit", async (event) => {
   try {
     await saveEvent(event);

@@ -6,10 +6,12 @@ const QRCode = require("qrcode");
 
 const root = __dirname;
 const adminCookieName = "sandra_admin_session";
+const ticketStaffCookieName = "sandra_ticket_staff";
 const connectAgeCookieName = "sandra_connect_age";
 const connectAccessCookieName = "sandra_connect_access";
 const connectRefreshCookieName = "sandra_connect_refresh";
 const sessionLifetimeMs = 8 * 60 * 60 * 1000;
+const ticketStaffSessionLifetimeMs = 12 * 60 * 60 * 1000;
 const connectAgeGateLifetimeSeconds = 12 * 60 * 60;
 const profileIntroductionFeeNgn = 10000;
 const loginWindowMs = 15 * 60 * 1000;
@@ -18,7 +20,9 @@ const maxConfirmationResendAttempts = 3;
 const maxPasswordRecoveryAttempts = 3;
 const maxUploadBytes = 8 * 1024 * 1024;
 const sessions = new Map();
+const ticketStaffSessions = new Map();
 const loginAttempts = new Map();
+const ticketStaffLoginAttempts = new Map();
 const confirmationResendAttempts = new Map();
 const passwordRecoveryAttempts = new Map();
 const blockedRootPaths = new Set([
@@ -132,6 +136,23 @@ function isSameOrigin(request) {
   }
 }
 
+function getRequestOrigin(request) {
+  const forwardedProto = String(request.headers["x-forwarded-proto"] || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  const protocol = forwardedProto === "https" || forwardedProto === "http"
+    ? forwardedProto
+    : request.socket.encrypted ? "https" : "http";
+  const host = String(request.headers.host || "").trim();
+  if (!host) throw new HttpError(400, "Could not determine the ticket site address.");
+  try {
+    return new URL(`${protocol}://${host}`);
+  } catch {
+    throw new HttpError(400, "Could not determine the ticket site address.");
+  }
+}
+
 function getCookie(request, name) {
   const cookies = String(request.headers.cookie || "").split(";");
   const entry = cookies.find((cookie) => cookie.trim().startsWith(`${name}=`));
@@ -156,6 +177,37 @@ function setSessionCookie(request, response, token, maxAge) {
     "Set-Cookie",
     `${adminCookieName}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? "; Secure" : ""}`
   );
+}
+
+function getTicketStaffSession(request) {
+  const token = getCookie(request, ticketStaffCookieName);
+  const session = token && ticketStaffSessions.get(token);
+  if (!session) return null;
+  if (session.expiresAt <= Date.now()) {
+    ticketStaffSessions.delete(token);
+    return null;
+  }
+  return { token, ...session };
+}
+
+function setTicketStaffSessionCookie(request, response, token, maxAge) {
+  const forwardedProto = String(request.headers["x-forwarded-proto"] || "").split(",")[0].trim();
+  const secure = request.socket.encrypted || forwardedProto === "https";
+  response.setHeader(
+    "Set-Cookie",
+    `${ticketStaffCookieName}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? "; Secure" : ""}`
+  );
+}
+
+function getTicketStaffLoginAttemptState(request) {
+  const key = clientAddress(request);
+  const now = Date.now();
+  let state = ticketStaffLoginAttempts.get(key);
+  if (!state || state.expiresAt <= now) {
+    state = { count: 0, expiresAt: now + loginWindowMs };
+    ticketStaffLoginAttempts.set(key, state);
+  }
+  return { key, state };
 }
 
 function clientAddress(request) {
@@ -2423,6 +2475,126 @@ async function paystackRequest(config, resource, options = {}) {
   return result.data;
 }
 
+async function getEventPackage(config, eventSlug, packageSlug, options = {}) {
+  const eventQuery = new URLSearchParams({
+    slug: `eq.${eventSlug}`,
+    select: "id,slug,title",
+    limit: "1"
+  });
+  if (options.requirePublished !== false) eventQuery.set("is_published", "eq.true");
+  const events = await supabaseRequest(config, `events?${eventQuery}`);
+  if (!events || !events.length) throw new HttpError(404, "This event is not available for booking.");
+  const event = events[0];
+
+  const packageQuery = new URLSearchParams({
+    event_id: `eq.${event.id}`,
+    slug: `eq.${packageSlug}`,
+    is_active: "eq.true",
+    select: "id,event_id,slug,name,price",
+    limit: "1"
+  });
+  const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
+  if (!packages || !packages.length) throw new HttpError(404, "This package is not available.");
+  const item = packages[0];
+  if (!Number.isSafeInteger(item.price) || item.price < 1
+    || !Number.isSafeInteger(item.price * 100)) {
+    throw new HttpError(500, "This package has an invalid payment amount.");
+  }
+  return { event, item };
+}
+
+function requireTicketStaffSession(request) {
+  const session = getTicketStaffSession(request);
+  if (!session) throw new HttpError(401, "Enter the staff access code to continue.");
+  return session;
+}
+
+async function createTicketResult(event, item, ticket, origin) {
+  const ticketUrl = new URL("/ticket", origin);
+  ticketUrl.searchParams.set("ticket", ticket.ticket_token);
+  return {
+    verified: true,
+    event_title: event.title,
+    package_name: item.name,
+    amount: ticket.amount,
+    payment_method: ticket.payment_method,
+    ticket_status: ticket.status,
+    ticket_code: ticket.ticket_token,
+    qr_code: ticket.status === "paid" ? await QRCode.toDataURL(ticketUrl.href, {
+      errorCorrectionLevel: "H",
+      margin: 2,
+      width: 360
+    }) : null
+  };
+}
+
+async function releaseTicketPaymentReservation(config, ticket) {
+  const releaseQuery = new URLSearchParams({
+    id: `eq.${ticket.id}`,
+    status: "eq.pending",
+    payment_reference: `eq.${ticket.payment_reference}`
+  });
+  await supabaseRequest(config, `event_tickets?${releaseQuery}`, {
+    method: "PATCH",
+    body: { payment_method: null, buyer_email: null, checkout_url: null },
+    prefer: "return=minimal"
+  });
+}
+
+async function redeemEventTicket(config, ticketToken) {
+  const ticketQuery = new URLSearchParams({
+    ticket_token: `eq.${ticketToken}`,
+    select: "id,event_id,package_id,status,amount,payment_method",
+    limit: "1"
+  });
+  const tickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`);
+  const ticket = tickets && tickets[0];
+  if (!ticket) throw new HttpError(404, "Ticket not found.");
+  if (ticket.status !== "paid") {
+    throw new HttpError(
+      409,
+      ticket.status === "used" ? "This ticket has already been scanned." : "This ticket has not been paid."
+    );
+  }
+
+  const eventQuery = new URLSearchParams({
+    id: `eq.${ticket.event_id}`,
+    select: "title",
+    limit: "1"
+  });
+  const events = await supabaseRequest(config, `events?${eventQuery}`);
+  const packageQuery = new URLSearchParams({
+    id: `eq.${ticket.package_id}`,
+    select: "name",
+    limit: "1"
+  });
+  const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
+  if (!events || !events.length || !packages || !packages.length) {
+    throw new HttpError(502, "Could not load ticket details. Please scan again.");
+  }
+
+  const redeemQuery = new URLSearchParams({
+    id: `eq.${ticket.id}`,
+    status: "eq.paid",
+    select: "id"
+  });
+  const redeemed = await supabaseRequest(config, `event_tickets?${redeemQuery}`, {
+    method: "PATCH",
+    body: { status: "used", redeemed_at: new Date().toISOString() },
+    prefer: "return=representation"
+  });
+  if (!redeemed || !redeemed.length) {
+    throw new HttpError(409, "This ticket has already been scanned.");
+  }
+  return {
+    redeemed: true,
+    event_title: events[0].title,
+    package_name: packages[0].name,
+    amount: ticket.amount,
+    payment_method: ticket.payment_method
+  };
+}
+
 function paymentMetadata(transaction) {
   if (transaction.metadata && typeof transaction.metadata === "object") {
     return transaction.metadata;
@@ -2466,87 +2638,160 @@ async function handlePaymentApi(request, response, requestUrl) {
     const eventSlug = typeof body.event_slug === "string" ? body.event_slug : "";
     const packageSlug = typeof body.package_slug === "string" ? body.package_slug : "";
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)
-      || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(packageSlug)
+    const staffSale = body.staff_sale === true;
+    if ((!staffSale && (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)
+      || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(packageSlug)))
       || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
       throw new HttpError(400, "Enter a valid email address and choose an available package.");
     }
 
-    const eventQuery = new URLSearchParams({
-      slug: `eq.${eventSlug}`,
-      is_published: "eq.true",
-      select: "id,slug,title",
-      limit: "1"
-    });
-    const events = await supabaseRequest(config, `events?${eventQuery}`);
-    if (!events || !events.length) throw new HttpError(404, "This event is not available for booking.");
-    const event = events[0];
+    let event;
+    let item;
+    let ticketToken;
+    let precreatedTicket = null;
+    if (staffSale) {
+      requireTicketStaffSession(request);
+      ticketToken = typeof body.ticket_token === "string" ? body.ticket_token.trim() : "";
+      if (!/^[A-Za-z0-9_-]{43}$/.test(ticketToken)) {
+        throw new HttpError(400, "Scan a valid pre-generated ticket QR code.");
+      }
+      const ticketQuery = new URLSearchParams({
+        ticket_token: `eq.${ticketToken}`,
+        status: "eq.pending",
+        select: "id,event_id,package_id,payment_reference,ticket_token,amount,payment_method",
+        limit: "1"
+      });
+      const existingTickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`);
+      precreatedTicket = existingTickets && existingTickets[0];
+      if (!precreatedTicket) throw new HttpError(409, "This ticket is not available for sale.");
+      if (precreatedTicket.payment_method) {
+        throw new HttpError(409, "A Paystack checkout has already been started for this ticket.");
+      }
+      const eventQuery = new URLSearchParams({
+        id: `eq.${precreatedTicket.event_id}`,
+        is_published: "eq.true",
+        select: "id,slug,title",
+        limit: "1"
+      });
+      const events = await supabaseRequest(config, `events?${eventQuery}`);
+      event = events && events[0];
+      const packageQuery = new URLSearchParams({
+        id: `eq.${precreatedTicket.package_id}`,
+        event_id: `eq.${precreatedTicket.event_id}`,
+        is_active: "eq.true",
+        select: "id,event_id,slug,name,price",
+        limit: "1"
+      });
+      const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
+      item = packages && packages[0];
+      if (!event || !item) throw new HttpError(404, "This ticket package is no longer available.");
+      if (!Number.isSafeInteger(precreatedTicket.amount) || precreatedTicket.amount < 1) {
+        throw new HttpError(500, "This ticket has an invalid payment amount.");
+      }
 
-    const packageQuery = new URLSearchParams({
-      event_id: `eq.${event.id}`,
-      slug: `eq.${packageSlug}`,
-      is_active: "eq.true",
-      select: "id,event_id,slug,name,price",
-      limit: "1"
-    });
-    const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
-    if (!packages || !packages.length) throw new HttpError(404, "This package is not available.");
-    const item = packages[0];
-    if (!Number.isSafeInteger(item.price) || item.price < 1
-      || !Number.isSafeInteger(item.price * 100)) {
-      throw new HttpError(500, "This package has an invalid payment amount.");
+      const reserveQuery = new URLSearchParams({
+        id: `eq.${precreatedTicket.id}`,
+        status: "eq.pending",
+        payment_method: "is.null",
+        select: "id"
+      });
+      const reserved = await supabaseRequest(config, `event_tickets?${reserveQuery}`, {
+        method: "PATCH",
+        body: { payment_method: "paystack", buyer_email: email },
+        prefer: "return=representation"
+      });
+      if (!reserved || !reserved.length) {
+        throw new HttpError(409, "This ticket has already been assigned to a sale.");
+      }
+    } else {
+      const result = await getEventPackage(config, eventSlug, packageSlug);
+      event = result.event;
+      item = result.item;
+      ticketToken = crypto.randomBytes(32).toString("base64url");
     }
 
-    const ticketToken = crypto.randomBytes(32).toString("base64url");
     const origin = new URL(request.headers.origin);
-    const checkout = await paystackRequest(config, "transaction/initialize", {
-      method: "POST",
-      body: {
-        email,
-        amount: String(item.price * 100),
-        currency: "NGN",
-        callback_url: new URL("/ticket.html", origin).href,
-        metadata: {
-          event_id: event.id,
-          event_slug: event.slug,
-          package_id: item.id,
-          package_slug: item.slug,
-          ticket_token: ticketToken
+    const callbackUrl = new URL(staffSale ? "/ticket?sale=1" : "/ticket.html", origin);
+    if (staffSale) callbackUrl.searchParams.set("ticket", ticketToken);
+    let checkout;
+    try {
+      checkout = await paystackRequest(config, "transaction/initialize", {
+        method: "POST",
+        body: {
+          email,
+          amount: String((staffSale ? precreatedTicket.amount : item.price) * 100),
+          currency: "NGN",
+          callback_url: callbackUrl.href,
+          metadata: {
+            event_id: event.id,
+            event_slug: event.slug,
+            package_id: item.id,
+            package_slug: item.slug,
+            ticket_token: ticketToken
+          }
         }
-      }
-    });
+      });
+    } catch (error) {
+      if (staffSale) await releaseTicketPaymentReservation(config, precreatedTicket);
+      throw error;
+    }
 
     let authorizationUrl;
     try {
       authorizationUrl = new URL(checkout.authorization_url);
     } catch {
+      if (staffSale) await releaseTicketPaymentReservation(config, precreatedTicket);
       throw new HttpError(502, "Paystack did not return a valid checkout link.");
     }
     if (authorizationUrl.protocol !== "https:" || authorizationUrl.hostname !== "checkout.paystack.com") {
+      if (staffSale) await releaseTicketPaymentReservation(config, precreatedTicket);
       throw new HttpError(502, "Paystack did not return a valid checkout link.");
     }
     if (typeof checkout.reference !== "string"
       || !/^[A-Za-z0-9._=-]{1,100}$/.test(checkout.reference)) {
+      if (staffSale) await releaseTicketPaymentReservation(config, precreatedTicket);
       throw new HttpError(502, "Paystack did not return a valid payment reference.");
     }
 
-    const ticketQuery = new URLSearchParams({ select: "id" });
-    const tickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`, {
-      method: "POST",
-      body: {
-        event_id: event.id,
-        package_id: item.id,
-        payment_reference: checkout.reference,
-        ticket_token: ticketToken,
-        buyer_email: email,
-        amount: item.price,
-        currency: "NGN",
-        status: "pending"
-      },
-      prefer: "return=representation"
-    });
-    if (!tickets || !tickets.length) {
-      throw new HttpError(502, "Could not save your ticket reservation. Please retry checkout.");
+    if (staffSale) {
+      const updateQuery = new URLSearchParams({
+        id: `eq.${precreatedTicket.id}`,
+        status: "eq.pending",
+        payment_reference: `eq.${precreatedTicket.payment_reference}`,
+        select: "id"
+      });
+      const updated = await supabaseRequest(config, `event_tickets?${updateQuery}`, {
+        method: "PATCH",
+        body: {
+          payment_reference: checkout.reference,
+          checkout_url: authorizationUrl.href
+        },
+        prefer: "return=representation"
+      });
+      if (!updated || !updated.length) {
+        await releaseTicketPaymentReservation(config, precreatedTicket);
+        throw new HttpError(409, "Could not assign the Paystack payment to this ticket. Do not retry the payment.");
+      }
+    } else {
+      const ticketQuery = new URLSearchParams({ select: "id" });
+      const tickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`, {
+        method: "POST",
+        body: {
+          event_id: event.id,
+          package_id: item.id,
+          payment_reference: checkout.reference,
+          ticket_token: ticketToken,
+          buyer_email: email,
+          amount: item.price,
+          currency: "NGN",
+          status: "pending",
+          payment_method: "paystack"
+        },
+        prefer: "return=representation"
+      });
+      if (!tickets || !tickets.length) {
+        throw new HttpError(502, "Could not save your ticket reservation. Please retry checkout.");
+      }
     }
     sendJson(response, 200, { authorization_url: authorizationUrl.href });
     return;
@@ -2597,7 +2842,7 @@ async function handlePaymentApi(request, response, requestUrl) {
 
   const ticketQuery = new URLSearchParams({
     payment_reference: `eq.${reference}`,
-    select: "id,event_id,package_id,payment_reference,ticket_token,buyer_email,amount,status",
+    select: "id,event_id,package_id,payment_reference,ticket_token,buyer_email,amount,status,payment_method",
     limit: "1"
   });
   const tickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`);
@@ -2618,7 +2863,7 @@ async function handlePaymentApi(request, response, requestUrl) {
     });
     const updatedTickets = await supabaseRequest(config, `event_tickets?${updateQuery}`, {
       method: "PATCH",
-      body: { status: "paid", paid_at: new Date().toISOString() },
+      body: { status: "paid", paid_at: new Date().toISOString(), checkout_url: null },
       prefer: "return=representation"
     });
     if (updatedTickets && updatedTickets.length) ticket.status = "paid";
@@ -2631,22 +2876,220 @@ async function handlePaymentApi(request, response, requestUrl) {
     throw new HttpError(409, "The paid ticket could not be recorded. Please contact the event organizer.");
   }
 
-  const qrCode = ticket.status === "paid"
-    ? await QRCode.toDataURL(ticket.ticket_token, {
-      errorCorrectionLevel: "H",
-      margin: 2,
-      width: 360
-    })
-    : null;
-  sendJson(response, 200, {
-    verified: true,
-    event_title: event.title,
-    package_name: item.name,
-    amount: ticket.amount,
-    ticket_status: ticket.status,
-    ticket_code: ticket.ticket_token,
-    qr_code: qrCode
-  });
+  sendJson(response, 200, await createTicketResult(
+    event,
+    item,
+    ticket,
+    new URL(request.headers.origin)
+  ));
+}
+
+async function handleStaffTicketApi(request, response, requestUrl) {
+  const { pathname, searchParams } = requestUrl;
+  if (!pathname.startsWith("/api/tickets/staff/")) {
+    throw new HttpError(404, "Ticket staff endpoint not found.");
+  }
+
+  if (pathname === "/api/tickets/staff/session" && request.method === "GET") {
+    sendJson(response, 200, { authenticated: Boolean(getTicketStaffSession(request)) });
+    return;
+  }
+  if (request.method !== "GET" && !isSameOrigin(request)) {
+    throw new HttpError(403, "This ticket staff request was rejected.");
+  }
+
+  const config = getAdminConfig();
+  if (!config.configured) throw new HttpError(503, "Ticket service is not configured.");
+
+  if (pathname === "/api/tickets/staff/login" && request.method === "POST") {
+    const { key, state } = getTicketStaffLoginAttemptState(request);
+    if (state.count >= maxLoginAttempts) {
+      const retryAfter = Math.max(1, Math.ceil((state.expiresAt - Date.now()) / 1000));
+      throw new HttpError(429, `Too many sign-in attempts. Try again in ${retryAfter} seconds.`);
+    }
+
+    const body = await readJsonBody(request, 4096);
+    const code = typeof body.code === "string"
+      ? body.code.replace(/[\s-]/g, "").toUpperCase()
+      : "";
+    if (!/^[0-9A-F]{18}$/.test(code)) {
+      state.count += 1;
+      throw new HttpError(401, "Invalid staff access code.");
+    }
+    const settingsQuery = new URLSearchParams({
+      id: "eq.1",
+      select: "staff_access_code_hash",
+      limit: "1"
+    });
+    const settings = await supabaseRequest(config, `event_ticket_settings?${settingsQuery}`);
+    const storedHash = settings && settings[0] && settings[0].staff_access_code_hash;
+    const codeHash = crypto.createHash("sha256").update(code).digest("hex");
+    if (!storedHash || !timingSafeEqualStrings(codeHash, storedHash)) {
+      state.count += 1;
+      throw new HttpError(401, "Invalid staff access code.");
+    }
+
+    ticketStaffLoginAttempts.delete(key);
+    const now = Date.now();
+    for (const [token, session] of ticketStaffSessions) {
+      if (session.expiresAt <= now) ticketStaffSessions.delete(token);
+    }
+    const token = crypto.randomBytes(32).toString("base64url");
+    ticketStaffSessions.set(token, { expiresAt: now + ticketStaffSessionLifetimeMs });
+    setTicketStaffSessionCookie(
+      request,
+      response,
+      token,
+      Math.floor(ticketStaffSessionLifetimeMs / 1000)
+    );
+    sendJson(response, 200, { authenticated: true });
+    return;
+  }
+
+  if (pathname === "/api/tickets/staff/logout" && request.method === "POST") {
+    const session = getTicketStaffSession(request);
+    if (session) ticketStaffSessions.delete(session.token);
+    setTicketStaffSessionCookie(request, response, "", 0);
+    sendJson(response, 200, { authenticated: false });
+    return;
+  }
+
+  requireTicketStaffSession(request);
+  if (pathname === "/api/tickets/staff/package" && request.method === "GET") {
+    const eventSlug = searchParams.get("event") || "";
+    const packageSlug = searchParams.get("package") || "";
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)
+      || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(packageSlug)) {
+      throw new HttpError(400, "Choose a valid event package.");
+    }
+    const { event, item } = await getEventPackage(config, eventSlug, packageSlug);
+    sendJson(response, 200, {
+      event_title: event.title,
+      event_slug: event.slug,
+      package_name: item.name,
+      package_slug: item.slug,
+      amount: item.price
+    });
+    return;
+  }
+
+  if (pathname === "/api/tickets/staff/ticket" && request.method === "GET") {
+    const ticketToken = searchParams.get("token") || "";
+    if (!/^[A-Za-z0-9_-]{43}$/.test(ticketToken)) {
+      throw new HttpError(400, "Scan a valid pre-generated ticket QR code.");
+    }
+    const ticketQuery = new URLSearchParams({
+      ticket_token: `eq.${ticketToken}`,
+      select: "id,event_id,package_id,ticket_token,amount,status,payment_method,checkout_url",
+      limit: "1"
+    });
+    const tickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`);
+    const ticket = tickets && tickets[0];
+    if (!ticket) throw new HttpError(404, "Ticket not found.");
+    const eventQuery = new URLSearchParams({
+      id: `eq.${ticket.event_id}`,
+      select: "id,title",
+      limit: "1"
+    });
+    const packageQuery = new URLSearchParams({
+      id: `eq.${ticket.package_id}`,
+      select: "id,name",
+      limit: "1"
+    });
+    const events = await supabaseRequest(config, `events?${eventQuery}`);
+    const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
+    if (!events || !events.length || !packages || !packages.length) {
+      throw new HttpError(502, "Could not load ticket details.");
+    }
+    const ticketResult = await createTicketResult(
+      events[0],
+      packages[0],
+      ticket,
+      getRequestOrigin(request)
+    );
+    sendJson(response, 200, {
+      ...ticketResult,
+      status: ticket.status,
+      checkout_url: ticket.checkout_url
+    });
+    return;
+  }
+
+  if (pathname === "/api/tickets/staff/cash" && request.method === "POST") {
+    const body = await readJsonBody(request, 4096);
+    const ticketToken = typeof body.ticket_token === "string" ? body.ticket_token.trim() : "";
+    if (!/^[A-Za-z0-9_-]{43}$/.test(ticketToken)) {
+      throw new HttpError(400, "Scan a valid pre-generated ticket QR code.");
+    }
+    const ticketQuery = new URLSearchParams({
+      ticket_token: `eq.${ticketToken}`,
+      status: "eq.pending",
+      select: "id,event_id,package_id,payment_reference,ticket_token,amount,payment_method",
+      limit: "1"
+    });
+    const tickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`);
+    const ticket = tickets && tickets[0];
+    if (!ticket || ticket.payment_method) {
+      throw new HttpError(409, "This ticket is no longer available for a cash sale.");
+    }
+    const eventQuery = new URLSearchParams({
+      id: `eq.${ticket.event_id}`,
+      is_published: "eq.true",
+      select: "id,slug,title",
+      limit: "1"
+    });
+    const packageQuery = new URLSearchParams({
+      id: `eq.${ticket.package_id}`,
+      event_id: `eq.${ticket.event_id}`,
+      is_active: "eq.true",
+      select: "id,slug,name,price",
+      limit: "1"
+    });
+    const events = await supabaseRequest(config, `events?${eventQuery}`);
+    const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
+    const event = events && events[0];
+    const item = packages && packages[0];
+    if (!event || !item) throw new HttpError(404, "This ticket package is no longer available.");
+    const redeemQuery = new URLSearchParams({
+      id: `eq.${ticket.id}`,
+      status: "eq.pending",
+      payment_method: "is.null",
+      select: "id"
+    });
+    const paidTickets = await supabaseRequest(config, `event_tickets?${redeemQuery}`, {
+      method: "PATCH",
+      body: {
+        status: "paid",
+        payment_method: "cash",
+        paid_at: new Date().toISOString()
+      },
+      prefer: "return=representation"
+    });
+    if (!paidTickets || !paidTickets.length) {
+      throw new HttpError(409, "This ticket has already been assigned to a sale.");
+    }
+    ticket.status = "paid";
+    ticket.payment_method = "cash";
+    sendJson(response, 200, await createTicketResult(
+      event,
+      item,
+      ticket,
+      new URL(request.headers.origin)
+    ));
+    return;
+  }
+
+  if (pathname === "/api/tickets/staff/redeem" && request.method === "POST") {
+    const body = await readJsonBody(request, 4096);
+    const ticketToken = typeof body.ticket_token === "string" ? body.ticket_token.trim() : "";
+    if (!/^[A-Za-z0-9_-]{43}$/.test(ticketToken)) {
+      throw new HttpError(400, "Scan a valid event ticket QR code.");
+    }
+    sendJson(response, 200, await redeemEventTicket(config, ticketToken));
+    return;
+  }
+
+  throw new HttpError(404, "Ticket staff endpoint not found.");
 }
 
 async function handleAdminApi(request, response, requestUrl) {
@@ -2717,6 +3160,102 @@ async function handleAdminApi(request, response, requestUrl) {
     if (handled) return;
   }
 
+  if (pathname === "/api/admin/tickets/staff-code" && request.method === "GET") {
+    const settingsQuery = new URLSearchParams({
+      id: "eq.1",
+      select: "staff_access_code_hash,updated_at",
+      limit: "1"
+    });
+    const settings = await supabaseRequest(config, `event_ticket_settings?${settingsQuery}`);
+    sendJson(response, 200, {
+      configured: Boolean(settings && settings[0] && settings[0].staff_access_code_hash),
+      updated_at: settings && settings[0] ? settings[0].updated_at : null
+    });
+    return;
+  }
+
+  if (pathname === "/api/admin/tickets/staff-code" && request.method === "POST") {
+    const code = crypto.randomBytes(9).toString("hex").toUpperCase();
+    const codeHash = crypto.createHash("sha256").update(code).digest("hex");
+    const settingsQuery = new URLSearchParams({ id: "eq.1", select: "id" });
+    const settings = await supabaseRequest(config, `event_ticket_settings?${settingsQuery}`, {
+      method: "PATCH",
+      body: {
+        staff_access_code_hash: codeHash,
+        updated_at: new Date().toISOString()
+      },
+      prefer: "return=representation"
+    });
+    if (!settings || !settings.length) {
+      throw new HttpError(503, "Run the latest event ticket migration before generating a staff code.");
+    }
+    ticketStaffSessions.clear();
+    sendJson(response, 200, {
+      code: `${code.slice(0, 6)}-${code.slice(6, 12)}-${code.slice(12)}`,
+      updated_at: settings[0].updated_at
+    });
+    return;
+  }
+
+  if (pathname === "/api/admin/tickets/package-qr" && request.method === "POST") {
+    const body = await readJsonBody(request, 4096);
+    const eventSlug = typeof body.event_slug === "string" ? body.event_slug : "";
+    const packageSlug = typeof body.package_slug === "string" ? body.package_slug : "";
+    const quantity = body.quantity;
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)
+      || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(packageSlug)
+      || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100) {
+      throw new HttpError(400, "Choose a valid event package.");
+    }
+    const { event, item } = await getEventPackage(config, eventSlug, packageSlug, {
+      requirePublished: false
+    });
+    const origin = new URL(request.headers.origin);
+    const tickets = Array.from({ length: quantity }, () => ({
+      event_id: event.id,
+      package_id: item.id,
+      payment_reference: `BATCH-${crypto.randomUUID()}`,
+      ticket_token: crypto.randomBytes(32).toString("base64url"),
+      buyer_email: null,
+      amount: item.price,
+      currency: "NGN",
+      status: "pending",
+      payment_method: null
+    }));
+    const ticketQrCodes = await Promise.all(tickets.map(async (ticket, index) => {
+      const ticketUrl = new URL("/ticket", origin);
+      ticketUrl.searchParams.set("ticket", ticket.ticket_token);
+      return {
+        number: index + 1,
+        ticket_code: ticket.ticket_token,
+        qr_code: await QRCode.toDataURL(ticketUrl.href, {
+          errorCorrectionLevel: "H",
+          margin: 2,
+          width: 240
+        })
+      };
+    }));
+    const savedTickets = await supabaseRequest(
+      config,
+      "event_tickets?select=id",
+      {
+        method: "POST",
+        body: tickets,
+        prefer: "return=representation"
+      }
+    );
+    if (!savedTickets || savedTickets.length !== tickets.length) {
+      throw new HttpError(502, "Could not save the complete ticket QR batch.");
+    }
+    sendJson(response, 200, {
+      event_title: event.title,
+      package_name: item.name,
+      amount: item.price,
+      tickets: ticketQrCodes
+    });
+    return;
+  }
+
   if (pathname === "/api/admin/tickets/redeem" && request.method === "POST") {
     const body = await readJsonBody(request, 4096);
     const ticketToken = typeof body.ticket_token === "string" ? body.ticket_token.trim() : "";
@@ -2724,57 +3263,7 @@ async function handleAdminApi(request, response, requestUrl) {
       throw new HttpError(400, "Scan a valid event ticket QR code.");
     }
 
-    const ticketQuery = new URLSearchParams({
-      ticket_token: `eq.${ticketToken}`,
-      select: "id,event_id,package_id,status,amount",
-      limit: "1"
-    });
-    const tickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`);
-    const ticket = tickets && tickets[0];
-    if (!ticket) throw new HttpError(404, "Ticket not found.");
-    if (ticket.status !== "paid") {
-      throw new HttpError(
-        409,
-        ticket.status === "used" ? "This ticket has already been scanned." : "This ticket has not been paid."
-      );
-    }
-
-    const eventQuery = new URLSearchParams({
-      id: `eq.${ticket.event_id}`,
-      select: "title",
-      limit: "1"
-    });
-    const events = await supabaseRequest(config, `events?${eventQuery}`);
-    const packageQuery = new URLSearchParams({
-      id: `eq.${ticket.package_id}`,
-      select: "name",
-      limit: "1"
-    });
-    const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
-    if (!events || !events.length || !packages || !packages.length) {
-      throw new HttpError(502, "Could not load ticket details. Please scan again.");
-    }
-
-    const redeemQuery = new URLSearchParams({
-      id: `eq.${ticket.id}`,
-      status: "eq.paid",
-      select: "id"
-    });
-    const redeemed = await supabaseRequest(config, `event_tickets?${redeemQuery}`, {
-      method: "PATCH",
-      body: { status: "used", redeemed_at: new Date().toISOString() },
-      prefer: "return=representation"
-    });
-    if (!redeemed || !redeemed.length) {
-      throw new HttpError(409, "This ticket has already been scanned.");
-    }
-
-    sendJson(response, 200, {
-      redeemed: true,
-      event_title: events[0].title,
-      package_name: packages[0].name,
-      amount: ticket.amount
-    });
+    sendJson(response, 200, await redeemEventTicket(config, ticketToken));
     return;
   }
 
@@ -3007,6 +3496,23 @@ async function handleRequest(request, response) {
     return;
   }
 
+  if (requestUrl.pathname.startsWith("/api/tickets/staff/")) {
+    try {
+      await handleStaffTicketApi(request, response, requestUrl);
+    } catch (error) {
+      const status = error instanceof HttpError ? error.status : 502;
+      if (!(error instanceof HttpError)) {
+        console.error(`Ticket staff request failed: ${error.message}`);
+      }
+      if (!response.headersSent) {
+        sendJson(response, status, { error: error.message || "Ticket staff request failed." });
+      } else {
+        response.destroy();
+      }
+    }
+    return;
+  }
+
   if (requestUrl.pathname.startsWith("/api/connect/")) {
     try {
       await handlePublicConnectApi(request, response, requestUrl);
@@ -3059,7 +3565,11 @@ async function handleRequest(request, response) {
     return;
   }
 
-  const relativePath = pathname === "/" ? "index.html" : pathname.replace(/^[/\\]+/, "");
+  const relativePath = pathname === "/"
+    ? "index.html"
+    : pathname === "/ticket"
+      ? "staff-ticket.html"
+      : pathname.replace(/^[/\\]+/, "");
   const filePath = path.resolve(root, relativePath);
   if (filePath !== root && !filePath.startsWith(`${root}${path.sep}`)) {
     sendText(response, 403, "Forbidden");

@@ -4,6 +4,7 @@ const startTicketCamera = document.querySelector("#start-ticket-camera");
 const stopTicketCamera = document.querySelector("#stop-ticket-camera");
 const ticketCodeForm = document.querySelector("#ticket-code-form");
 const ticketCodeInput = document.querySelector("#ticket-code-input");
+const ticketRedeemApi = document.body.dataset.ticketRedeemApi || "/api/admin/tickets/redeem";
 let cameraStream = null;
 let cameraDetector = null;
 let cameraFrame = 0;
@@ -37,7 +38,7 @@ async function redeemTicket(value) {
 
   startTicketCamera.disabled = true;
   try {
-    const response = await fetch("/api/admin/tickets/redeem", {
+    const response = await fetch(ticketRedeemApi, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
@@ -46,7 +47,7 @@ async function redeemTicket(value) {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not check in this ticket.");
     showTicketScanResult(
-      `Checked in: ${result.event_title} · ${result.package_name} · ₦${Number(result.amount).toLocaleString("en-NG")}`
+      `Checked in: ${result.event_title} · ${result.package_name} · ₦${Number(result.amount).toLocaleString("en-NG")} · Paid by ${result.payment_method === "cash" ? "cash" : "Paystack"}`
     );
     ticketCodeInput.value = "";
   } catch (error) {

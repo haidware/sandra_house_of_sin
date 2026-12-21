@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080707">
+  <title>Staff Tickets | Sandra's House of Sin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=20261221-tickets">
+  <link rel="stylesheet" href="admin.css?v=20261221-tickets">
+</head>
+<body class="inner-page" data-ticket-redeem-api="/api/tickets/staff/redeem">
+  <header class="nav-wrap">
+    <nav class="nav">
+      <a class="brand" href="index.html"><img class="brand-logo" src="assets/sandras-house-of-sin-logo.png" alt="Sandra's House of Sin"></a>
+      <div class="nav-links"><a href="events.html">Events</a><a href="mailto:hello@sandrashouseofsin.com">Contact</a></div>
+    </nav>
+  </header>
+  <main class="ticket-main staff-ticket-main">
+    <section class="ticket-card staff-ticket-card">
+      <p class="kicker">EVENT OPERATIONS</p>
+      <h1>Staff <em>tickets</em></h1>
+      <p class="ticket-status" id="staff-status" role="status" aria-live="polite">Enter the shared staff code to sell or validate tickets.</p>
+      <form class="staff-login-form" id="staff-login-form">
+        <label for="staff-code">Staff access code</label>
+        <input id="staff-code" name="code" type="text" inputmode="text" autocomplete="one-time-code" maxlength="26" pattern="[0-9A-Fa-f -]{18,26}" required>
+        <button class="button button-gold" type="submit">Sign in</button>
+      </form>
+      <button class="button button-outline" id="sign-out" type="button" hidden>Sign out</button>
+
+      <section id="staff-workspace" hidden>
+        <form class="staff-ticket-lookup" id="ticket-lookup-form">
+          <label for="ticket-lookup-input">Load a printed ticket for sale or status check</label>
+          <input id="ticket-lookup-input" name="ticket" autocomplete="off" placeholder="Paste or scan the ticket QR link or code" required>
+          <button class="button button-outline" type="submit">Load ticket</button>
+        </form>
+        <section class="staff-ticket-sale" id="ticket-sale-panel" hidden>
+          <p class="kicker">TICKET SALE</p>
+          <p id="ticket-event"></p>
+          <h2 id="ticket-package"></h2>
+          <p class="ticket-price" id="ticket-price"></p>
+          <p id="ticket-sale-state" role="status" aria-live="polite"></p>
+          <a class="button button-outline" id="ticket-continue-payment" href="#" hidden>Continue Paystack payment</a>
+          <div class="ticket-sale-controls" id="ticket-sale-controls" hidden>
+            <button class="button button-outline" id="cash-sale" type="button">Cash received — mark paid</button>
+            <form id="ticket-paystack-form">
+              <label for="ticket-buyer-email">Guest email for Paystack</label>
+              <input id="ticket-buyer-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+              <button class="button button-gold" type="submit">Pay with Paystack</button>
+            </form>
+          </div>
+        </section>
+
+        <div class="ticket-details" id="ticket-details" hidden>
+          <p id="ticket-result-event"></p>
+          <h2 id="ticket-result-package"></h2>
+          <p class="ticket-price" id="ticket-result-price"></p>
+          <p id="ticket-result-method"></p>
+          <img class="ticket-qr" id="ticket-qr" alt="Unique ticket QR code" hidden>
+          <p class="ticket-code-label" id="ticket-code"></p>
+          <p class="ticket-scan-note" id="ticket-scan-note">The QR on the printed ticket is only valid after payment. Scan it once at entry.</p>
+          <button class="button button-outline" id="ticket-print" type="button">Print ticket</button>
+        </div>
+        <button class="button button-outline" id="ticket-retry" type="button" hidden>Check Paystack payment again</button>
+
+        <section class="ticket-checkin-panel staff-ticket-checkin">
+          <div>
+            <p class="kicker">EVENT ENTRY</p>
+            <h2>Scan a <em>ticket</em></h2>
+            <p>Scan the same unique QR printed on the guest ticket. Unpaid tickets are rejected, and successful check-in makes the ticket unusable again.</p>
+          </div>
+          <div class="ticket-scanner">
+            <video id="ticket-camera" playsinline muted hidden></video>
+            <p id="ticket-scan-result" class="ticket-scan-result" role="status" aria-live="polite">Start the camera or enter a ticket QR code.</p>
+            <div class="ticket-scan-actions">
+              <button class="button button-gold" id="start-ticket-camera" type="button">Start camera</button>
+              <button class="button button-outline" id="stop-ticket-camera" type="button" hidden>Stop camera</button>
+            </div>
+            <form id="ticket-code-form">
+              <label for="ticket-code-input">Ticket QR code (manual / scanner input)</label>
+              <input id="ticket-code-input" name="ticket_token" autocomplete="off" required placeholder="Scan or enter ticket code">
+              <button class="button button-outline" type="submit">Validate and check in</button>
+            </form>
+          </div>
+        </section>
+      </section>
+    </section>
+  </main>
+  <script src="admin-tickets.js?v=20261221-tickets"></script>
+  <script src="staff-ticket.js?v=20261221-tickets"></script>
+</body>
+</html>

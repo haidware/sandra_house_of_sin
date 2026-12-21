@@ -140,7 +140,8 @@ test("direct Paystack checkout issues a verified single-use QR ticket", async ()
       redeemed: true,
       event_title: event.title,
       package_name: item.name,
-      amount: item.price
+      amount: item.price,
+      payment_method: "paystack"
     });
     assert.equal(savedTicket.status, "used");
     const duplicateScan = await redeem();

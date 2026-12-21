@@ -33,7 +33,7 @@
     <section class="admin-setup" id="admin-setup" hidden>
       <h2>Admin setup required</h2>
       <p>Set <code>VITE_SUPABASE_URL</code>, <code>VITE_SUPABASE_ANON_KEY</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>, <code>SUPER_USER_NAME</code> and <code>SUPER_USER_PASS_KEY</code> in your Railway service's Variables tab, then redeploy.</p>
-      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run all site migrations in filename order, including the latest Ladies Connect migration.</p>
+      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run all site migrations in filename order, including the latest event-ticket staff sales and Ladies Connect migrations.</p>
     </section>
 
     <form class="admin-login" id="login-form" hidden>
@@ -146,11 +146,20 @@
       </section>
 
       <section class="admin-panel" data-admin-panel="tickets" hidden>
+        <section class="admin-list-panel ticket-staff-code-panel">
+          <div class="admin-list-heading">
+            <div><p class="kicker">STAFF ACCESS</p><h2>Staff sale code</h2></div>
+            <button class="button button-gold" id="ticket-staff-generate-code" type="button">Generate / rotate code</button>
+          </div>
+          <p class="admin-empty">Give the shared code only to trusted event staff. Rotating it signs out all staff sessions. Generate a batch of unique QR codes for each event package and print one on each ticket. Staff scans that ticket QR when selling; it becomes valid for entry only after cash is confirmed or Paystack verifies payment.</p>
+          <p id="ticket-staff-code-status" role="status" aria-live="polite">Checking staff code…</p>
+          <p class="connect-admin-code-result" id="ticket-staff-code-result" role="status" aria-live="polite"></p>
+        </section>
         <div class="ticket-checkin-panel">
           <div>
             <p class="kicker">EVENT ENTRY</p>
             <h2>Scan a <em>ticket</em></h2>
-            <p>Scan each paid ticket once. A successful scan records check-in and shows the event, package and amount paid. Duplicate scans are rejected.</p>
+            <p>Scan each paid ticket once. A successful scan records check-in and shows the event, package, amount and payment method. Duplicate scans are rejected.</p>
           </div>
           <div class="ticket-scanner">
             <video id="ticket-camera" playsinline muted hidden></video>
@@ -161,7 +170,7 @@
             </div>
             <form id="ticket-code-form">
               <label for="ticket-code-input">Ticket code (manual / scanner input)</label>
-              <input id="ticket-code-input" name="ticket_token" autocomplete="off" required pattern="[A-Za-z0-9_-]{43}" placeholder="43-character ticket code">
+              <input id="ticket-code-input" name="ticket_token" autocomplete="off" required maxlength="2048" placeholder="Ticket QR code or 43-character code">
               <button class="button button-outline" type="submit">Validate and check in</button>
             </form>
           </div>
@@ -212,8 +221,8 @@
       </section>
     </section>
   </main>
-  <script src="admin.js?v=20261206"></script>
-  <script src="admin-tickets.js?v=20261211"></script>
+  <script src="admin.js?v=20261221-tickets"></script>
+  <script src="admin-tickets.js?v=20261221-tickets"></script>
   <script src="admin-connect.js?v=20261215-member-controls"></script>
 </body>
 </html>

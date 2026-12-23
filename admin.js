@@ -176,84 +176,12 @@ function addPackageRow(packageData) {
   removeButton.textContent = "Remove package";
   removeButton.addEventListener("click", () => row.remove());
 
-  const quantityLabel = document.createElement("label");
-  quantityLabel.className = "package-qr-quantity";
-  quantityLabel.textContent = "Number of printable tickets";
-  const quantityInput = document.createElement("input");
-  quantityInput.type = "number";
-  quantityInput.min = "1";
-  quantityInput.max = "100";
-  quantityInput.step = "1";
-  quantityInput.value = "1";
-  quantityInput.required = true;
-  quantityLabel.append(quantityInput);
-
-  const qrButton = document.createElement("button");
-  qrButton.type = "button";
-  qrButton.className = "button button-outline package-qr-button";
-  qrButton.textContent = "Generate ticket QR batch";
-  qrButton.disabled = !packageData.id;
-  const qrResult = document.createElement("div");
-  qrResult.className = "package-qr-result";
-  qrResult.hidden = true;
-  qrButton.addEventListener("click", async () => {
-    const eventSlug = eventForm.elements.slug.value.trim();
-    const packageSlug = slugify(nameInput.value);
-    if (!eventForm.elements.id.value || !eventSlug || !packageSlug) {
-      showNotice("Save the event and package before generating printable ticket QRs.", "error");
-      return;
-    }
-    const quantity = Number(quantityInput.value);
-    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100) {
-      showNotice("Choose a ticket batch size between 1 and 100.", "error");
-      return;
-    }
-    qrButton.disabled = true;
-    qrButton.textContent = "Generating QR…";
-    try {
-      const result = await adminRequest("/api/admin/tickets/package-qr", {
-        method: "POST",
-        body: { event_slug: eventSlug, package_slug: packageSlug, quantity }
-      });
-      const instruction = document.createElement("p");
-      instruction.textContent = "Print one unique QR on each ticket. Staff must mark it paid by cash or confirm Paystack before it is valid for entry.";
-      const ticketList = document.createElement("div");
-      ticketList.className = "package-qr-ticket-list";
-      result.tickets.forEach((ticket) => {
-        const card = document.createElement("figure");
-        card.className = "package-qr-ticket";
-        const image = document.createElement("img");
-        image.src = ticket.qr_code;
-        image.alt = `Ticket ${ticket.number} QR for ${result.event_title}, ${result.package_name}`;
-        const caption = document.createElement("figcaption");
-        caption.textContent = `${result.event_title} · ${result.package_name} · ₦${Number(result.amount).toLocaleString("en-NG")} · Ticket ${ticket.number}`;
-        const download = document.createElement("a");
-        download.href = ticket.qr_code;
-        download.download = `${eventSlug}-${packageSlug}-ticket-${ticket.number}.png`;
-        download.textContent = "Download ticket QR";
-        card.append(image, caption, download);
-        ticketList.append(card);
-      });
-      qrResult.replaceChildren(instruction, ticketList);
-      qrResult.hidden = false;
-      showNotice(`${result.tickets.length} unique printable ticket QR${result.tickets.length === 1 ? "" : "s"} generated.`, "success");
-    } catch (error) {
-      showNotice(`Could not generate package QR: ${error.message}`, "error");
-    } finally {
-      qrButton.disabled = false;
-      qrButton.textContent = "Generate ticket QR batch";
-    }
-  });
-
   row.append(
     nameLabel,
     priceLabel,
     descriptionLabel,
     inclusionsLabel,
     bookingUrlLabel,
-    quantityLabel,
-    qrButton,
-    qrResult,
     removeButton
   );
   packageList.append(row);
@@ -826,6 +754,77 @@ signOutButton.addEventListener("click", async () => {
 
 document.querySelector("#new-event").addEventListener("click", resetEventForm);
 document.querySelector("#add-package").addEventListener("click", () => addPackageRow({}));
+document.querySelector("#event-ticket-qr-generate").addEventListener("click", async () => {
+  const button = document.querySelector("#event-ticket-qr-generate");
+  const printButton = document.querySelector("#event-ticket-qr-print");
+  const quantityInput = document.querySelector("#event-ticket-qr-quantity");
+  const resultElement = document.querySelector("#event-ticket-qr-result");
+  const eventSlug = eventForm.elements.slug.value.trim();
+  const quantity = Number(quantityInput.value);
+  if (!eventForm.elements.id.value || !eventSlug) {
+    showNotice("Save the event and its packages before generating printable tickets.", "error");
+    return;
+  }
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100) {
+    showNotice("Choose a ticket batch size between 1 and 100.", "error");
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "Generating tickets…";
+  printButton.hidden = true;
+  resultElement.hidden = true;
+  resultElement.replaceChildren();
+  try {
+    const result = await adminRequest("/api/admin/tickets/event-qr", {
+      method: "POST",
+      body: { event_slug: eventSlug, quantity }
+    });
+    const instructions = document.createElement("p");
+    instructions.className = "ticket-print-instructions";
+    instructions.textContent = "Each ticket contains all active package options. Select one package only; once its sale is started, the other package QR codes are disabled.";
+    const ticketList = document.createElement("div");
+    ticketList.className = "package-qr-ticket-list";
+    result.tickets.forEach((ticket) => {
+      const card = document.createElement("figure");
+      card.className = "package-qr-ticket";
+      const heading = document.createElement("figcaption");
+      heading.className = "ticket-print-heading";
+      heading.textContent = `${result.event_title} · ADMIT ONE · Ticket ${ticket.number}`;
+      const options = document.createElement("div");
+      options.className = "package-qr-options";
+      ticket.options.forEach((option) => {
+        const optionCard = document.createElement("div");
+        optionCard.className = "package-qr-option";
+        const label = document.createElement("strong");
+        label.textContent = option.package_name;
+        const amount = document.createElement("span");
+        amount.textContent = `₦${Number(option.amount).toLocaleString("en-NG")}`;
+        const image = document.createElement("img");
+        image.src = option.qr_code;
+        image.alt = `${option.package_name} ticket QR for ${result.event_title}, ticket ${ticket.number}`;
+        const download = document.createElement("a");
+        download.href = option.qr_code;
+        download.download = `${eventSlug}-ticket-${ticket.number}-${slugify(option.package_name)}.png`;
+        download.textContent = "Download QR";
+        optionCard.append(label, amount, image, download);
+        options.append(optionCard);
+      });
+      card.append(heading, options);
+      ticketList.append(card);
+    });
+    resultElement.append(instructions, ticketList);
+    resultElement.hidden = false;
+    printButton.hidden = false;
+    showNotice(`${result.tickets.length} paired printable ticket${result.tickets.length === 1 ? "" : "s"} generated.`, "success");
+  } catch (error) {
+    showNotice(`Could not generate paired ticket QRs: ${error.message}`, "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Generate ticket batch";
+  }
+});
+document.querySelector("#event-ticket-qr-print").addEventListener("click", () => window.print());
 document.querySelector("#ticket-staff-generate-code").addEventListener("click", async () => {
   const button = document.querySelector("#ticket-staff-generate-code");
   const output = document.querySelector("#ticket-staff-code-result");

@@ -8,6 +8,7 @@ const ticketSalePanel = document.querySelector("#ticket-sale-panel");
 const ticketSaleState = document.querySelector("#ticket-sale-state");
 const ticketSaleControls = document.querySelector("#ticket-sale-controls");
 const ticketCashButton = document.querySelector("#cash-sale");
+const ticketBankTransferButton = document.querySelector("#bank-transfer-sale");
 const ticketPaystackForm = document.querySelector("#ticket-paystack-form");
 const ticketContinuePayment = document.querySelector("#ticket-continue-payment");
 const ticketDetails = document.querySelector("#ticket-details");
@@ -55,7 +56,11 @@ function setStaffStatus(message, isError = false) {
 function renderTicket(ticket) {
   const status = ticket.ticket_status || ticket.status;
   const paymentMethod = ticket.payment_method;
-  const methodLabel = paymentMethod === "cash" ? "Cash" : "Paystack";
+  const methodLabel = {
+    cash: "Cash",
+    bank_transfer: "Bank transfer",
+    paystack: "Paystack"
+  }[paymentMethod] || "Not recorded";
   activeTicketToken = ticket.ticket_code || activeTicketToken;
   ticketSalePanel.hidden = false;
   document.querySelector("#ticket-event").textContent = ticket.event_title || "";
@@ -74,7 +79,7 @@ function renderTicket(ticket) {
   } else if (paymentMethod === "paystack") {
     ticketSaleState.textContent = "Paystack checkout has started. This ticket is not valid until Paystack confirms payment.";
   } else {
-    ticketSaleState.textContent = "This ticket is unpaid. Confirm cash received or complete Paystack before admitting the guest.";
+    ticketSaleState.textContent = "This ticket is unpaid. Confirm cash or bank transfer received, or complete Paystack, before admitting the guest.";
   }
 
   ticketDetails.hidden = status !== "paid";
@@ -192,25 +197,28 @@ ticketLookupForm.addEventListener("submit", async (event) => {
   }
 });
 
-ticketCashButton.addEventListener("click", async () => {
+async function confirmManualTicketPayment(paymentMethod, button) {
   if (!activeTicketToken) {
-    setStaffStatus("Load the printed ticket QR before recording a cash sale.", true);
+    setStaffStatus("Load the printed ticket QR before confirming payment.", true);
     return;
   }
-  ticketCashButton.disabled = true;
+  button.disabled = true;
   try {
-    const ticket = await ticketRequest("/api/tickets/staff/cash", {
+    const ticket = await ticketRequest(`/api/tickets/staff/${paymentMethod === "cash" ? "cash" : "bank-transfer"}`, {
       method: "POST",
       body: { ticket_token: activeTicketToken }
     });
     renderTicket(ticket);
-    setStaffStatus("Cash recorded. This ticket is now valid for one entry.");
+    setStaffStatus(`${paymentMethod === "cash" ? "Cash" : "Bank transfer"} confirmed. This ticket is now valid for one entry.`);
   } catch (error) {
-    setStaffStatus(`Could not record cash sale: ${error.message}`, true);
+    setStaffStatus(`Could not confirm ${paymentMethod === "cash" ? "cash" : "bank transfer"}: ${error.message}`, true);
   } finally {
-    ticketCashButton.disabled = false;
+    button.disabled = false;
   }
-});
+}
+
+ticketCashButton.addEventListener("click", () => confirmManualTicketPayment("cash", ticketCashButton));
+ticketBankTransferButton.addEventListener("click", () => confirmManualTicketPayment("bank_transfer", ticketBankTransferButton));
 
 ticketPaystackForm.addEventListener("submit", async (event) => {
   event.preventDefault();

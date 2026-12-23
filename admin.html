@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=20261211">
-  <link rel="stylesheet" href="admin.css?v=20261221-ticket-sales">
+  <link rel="stylesheet" href="admin.css?v=20261223-paired-ticket-qrs">
   <link rel="stylesheet" href="admin-connect.css?v=20261215-member-controls">
 </head>
 <body class="inner-page admin-page">
@@ -33,7 +33,7 @@
     <section class="admin-setup" id="admin-setup" hidden>
       <h2>Admin setup required</h2>
       <p>Set <code>VITE_SUPABASE_URL</code>, <code>VITE_SUPABASE_ANON_KEY</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>, <code>SUPER_USER_NAME</code> and <code>SUPER_USER_PASS_KEY</code> in your Railway service's Variables tab, then redeploy.</p>
-      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run all site migrations in filename order, including the latest event-ticket staff sales and Ladies Connect migrations.</p>
+      <p>Keep the service-role key and superuser credentials private. Use a unique password with at least 16 characters. In Supabase SQL Editor, run all site migrations in filename order, including the event-ticket staff sales, paired ticket QR, bank transfer, and Ladies Connect migrations.</p>
     </section>
 
     <form class="admin-login" id="login-form" hidden>
@@ -119,6 +119,20 @@
               <div class="admin-list-heading"><div><p class="kicker">TICKETS & PRICING</p><h3>Packages</h3></div><button class="button button-outline" id="add-package" type="button">Add package +</button></div>
               <div id="package-editor-list"></div>
             </section>
+            <section class="event-ticket-qr-editor">
+              <div class="admin-list-heading">
+                <div><p class="kicker">PRINTABLE TICKETS</p><h3>Generate paired package QRs</h3></div>
+              </div>
+              <p class="admin-empty">Each printed ticket includes one unique QR for every active package. Once a package is selected for sale or its payment is confirmed, the other package QRs on that ticket are disabled. Staff can resume a started Paystack checkout from the ticket screen.</p>
+              <div class="ticket-batch-controls">
+                <label>Number of printed tickets
+                  <input id="event-ticket-qr-quantity" type="number" min="1" max="100" step="1" value="1" required>
+                </label>
+                <button class="button button-gold" id="event-ticket-qr-generate" type="button">Generate ticket batch</button>
+                <button class="button button-outline" id="event-ticket-qr-print" type="button" hidden>Print batch</button>
+              </div>
+              <div class="package-qr-result" id="event-ticket-qr-result" hidden></div>
+            </section>
           </form>
         </div>
       </section>
@@ -160,7 +174,7 @@
             <div><p class="kicker">STAFF ACCESS</p><h2>Staff sale code</h2></div>
             <button class="button button-gold" id="ticket-staff-generate-code" type="button">Generate / rotate code</button>
           </div>
-          <p class="admin-empty">Give the shared code only to trusted event staff. Rotating it signs out all staff sessions. Generate a batch of unique QR codes for each event package and print one on each ticket. Staff scans that ticket QR when selling; it becomes valid for entry only after cash is confirmed or Paystack verifies payment.</p>
+          <p class="admin-empty">Give the shared code only to trusted event staff. Rotating it signs out all staff sessions. Generate print-ready tickets with a unique QR for each package. Staff use houseofsin.online/ticket to scan each ticket, confirm received cash or bank transfer, or take Paystack payment. At the event entrance, staff scan the selected package QR again; only paid, unused tickets are admitted.</p>
           <p id="ticket-staff-code-status" role="status" aria-live="polite">Checking staff code…</p>
           <p class="connect-admin-code-result" id="ticket-staff-code-result" role="status" aria-live="polite"></p>
         </section>
@@ -230,8 +244,8 @@
       </section>
     </section>
   </main>
-  <script src="admin.js?v=20261221-ticket-sales"></script>
-  <script src="admin-tickets.js?v=20261221-tickets"></script>
+  <script src="admin.js?v=20261223-paired-ticket-qrs"></script>
+  <script src="admin-tickets.js?v=20261223-bank-transfer"></script>
   <script src="admin-connect.js?v=20261215-member-controls"></script>
 </body>
 </html>

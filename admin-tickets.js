@@ -46,8 +46,13 @@ async function redeemTicket(value) {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not check in this ticket.");
+    const paymentMethodLabel = {
+      cash: "cash",
+      bank_transfer: "bank transfer",
+      paystack: "Paystack"
+    }[result.payment_method] || "unknown method";
     showTicketScanResult(
-      `Checked in: ${result.event_title} · ${result.package_name} · ₦${Number(result.amount).toLocaleString("en-NG")} · Paid by ${result.payment_method === "cash" ? "cash" : "Paystack"}`
+      `Checked in: ${result.event_title} · ${result.package_name} · ₦${Number(result.amount).toLocaleString("en-NG")} · Paid by ${paymentMethodLabel}`
     );
     ticketCodeInput.value = "";
   } catch (error) {

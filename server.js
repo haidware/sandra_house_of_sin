@@ -513,7 +513,7 @@ async function getAllTicketRowsForSummary(config) {
   while (totalCount === null || offset < totalCount) {
     const result = await supabaseRequest(
       config,
-      "event_tickets?select=event_id,package_id,status&order=id.asc",
+      "event_tickets?select=id,event_id,package_id,status,ticket_group_id&order=id.asc",
       {
         prefer: "count=exact",
         headers: {
@@ -2570,15 +2570,9 @@ async function createTicketResult(event, item, ticket, origin) {
 }
 
 async function releaseTicketPaymentReservation(config, ticket) {
-  const releaseQuery = new URLSearchParams({
-    id: `eq.${ticket.id}`,
-    status: "eq.pending",
-    payment_reference: `eq.${ticket.payment_reference}`
-  });
-  await supabaseRequest(config, `event_tickets?${releaseQuery}`, {
-    method: "PATCH",
-    body: { payment_method: null, buyer_email: null, checkout_url: null },
-    prefer: "return=minimal"
+  await supabaseRequest(config, "rpc/event_ticket_release_option", {
+    method: "POST",
+    body: { p_ticket_token: ticket.ticket_token }
   });
 }
 
@@ -2730,20 +2724,17 @@ async function handlePaymentApi(request, response, requestUrl) {
         throw new HttpError(500, "This ticket has an invalid payment amount.");
       }
 
-      const reserveQuery = new URLSearchParams({
-        id: `eq.${precreatedTicket.id}`,
-        status: "eq.pending",
-        payment_method: "is.null",
-        select: "id"
-      });
-      const reserved = await supabaseRequest(config, `event_tickets?${reserveQuery}`, {
-        method: "PATCH",
-        body: { payment_method: "paystack", buyer_email: email },
-        prefer: "return=representation"
+      const reserved = await supabaseRequest(config, "rpc/event_ticket_reserve_option", {
+        method: "POST",
+        body: {
+          p_ticket_token: ticketToken,
+          p_buyer_email: email
+        }
       });
       if (!reserved || !reserved.length) {
-        throw new HttpError(409, "This ticket has already been assigned to a sale.");
+        throw new HttpError(409, "This ticket or another package QR on it has already been selected.");
       }
+      precreatedTicket = reserved[0];
     } else {
       const result = await getEventPackage(config, eventSlug, packageSlug);
       event = result.event;
@@ -2897,15 +2888,14 @@ async function handlePaymentApi(request, response, requestUrl) {
   }
 
   if (ticket.status === "pending") {
-    const updateQuery = new URLSearchParams({
-      id: `eq.${ticket.id}`,
-      status: "eq.pending",
-      select: "id"
-    });
-    const updatedTickets = await supabaseRequest(config, `event_tickets?${updateQuery}`, {
-      method: "PATCH",
-      body: { status: "paid", paid_at: new Date().toISOString(), checkout_url: null },
-      prefer: "return=representation"
+    const updatedTickets = await supabaseRequest(config, "rpc/event_ticket_confirm_sale", {
+      method: "POST",
+      body: {
+        p_ticket_token: ticket.ticket_token,
+        p_payment_method: "paystack",
+        p_payment_reference: reference,
+        p_buyer_email: ticket.buyer_email
+      }
     });
     if (updatedTickets && updatedTickets.length) ticket.status = "paid";
     else {
@@ -3027,6 +3017,9 @@ async function handleStaffTicketApi(request, response, requestUrl) {
     const tickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`);
     const ticket = tickets && tickets[0];
     if (!ticket) throw new HttpError(404, "Ticket not found.");
+    if (ticket.status === "void") {
+      throw new HttpError(409, "Another package was selected for this ticket. This QR is no longer valid.");
+    }
     const eventQuery = new URLSearchParams({
       id: `eq.${ticket.event_id}`,
       select: "id,title",
@@ -3056,7 +3049,12 @@ async function handleStaffTicketApi(request, response, requestUrl) {
     return;
   }
 
-  if (pathname === "/api/tickets/staff/cash" && request.method === "POST") {
+  const manualPaymentMethod = pathname === "/api/tickets/staff/cash"
+    ? "cash"
+    : pathname === "/api/tickets/staff/bank-transfer"
+      ? "bank_transfer"
+      : null;
+  if (manualPaymentMethod && request.method === "POST") {
     const body = await readJsonBody(request, 4096);
     const ticketToken = typeof body.ticket_token === "string" ? body.ticket_token.trim() : "";
     if (!/^[A-Za-z0-9_-]{43}$/.test(ticketToken)) {
@@ -3071,7 +3069,7 @@ async function handleStaffTicketApi(request, response, requestUrl) {
     const tickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`);
     const ticket = tickets && tickets[0];
     if (!ticket || ticket.payment_method) {
-      throw new HttpError(409, "This ticket is no longer available for a cash sale.");
+      throw new HttpError(409, "This ticket is no longer available for a manual payment sale.");
     }
     const eventQuery = new URLSearchParams({
       id: `eq.${ticket.event_id}`,
@@ -3091,26 +3089,18 @@ async function handleStaffTicketApi(request, response, requestUrl) {
     const event = events && events[0];
     const item = packages && packages[0];
     if (!event || !item) throw new HttpError(404, "This ticket package is no longer available.");
-    const redeemQuery = new URLSearchParams({
-      id: `eq.${ticket.id}`,
-      status: "eq.pending",
-      payment_method: "is.null",
-      select: "id"
-    });
-    const paidTickets = await supabaseRequest(config, `event_tickets?${redeemQuery}`, {
-      method: "PATCH",
+    const paidTickets = await supabaseRequest(config, "rpc/event_ticket_confirm_sale", {
+      method: "POST",
       body: {
-        status: "paid",
-        payment_method: "cash",
-        paid_at: new Date().toISOString()
-      },
-      prefer: "return=representation"
+        p_ticket_token: ticketToken,
+        p_payment_method: manualPaymentMethod
+      }
     });
     if (!paidTickets || !paidTickets.length) {
       throw new HttpError(409, "This ticket has already been assigned to a sale.");
     }
     ticket.status = "paid";
-    ticket.payment_method = "cash";
+    ticket.payment_method = manualPaymentMethod;
     sendJson(response, 200, await createTicketResult(
       event,
       item,
@@ -3220,17 +3210,34 @@ async function handleAdminApi(request, response, requestUrl) {
       throw new HttpError(502, "Could not load event package details for the ticket summary.");
     }
     const packageRows = new Map(rows.map((row) => [row.package_id, row]));
+    const ticketGroups = new Map();
     for (const ticket of ticketRows) {
-      const row = packageRows.get(ticket.package_id);
-      if (!row || row.event_id !== ticket.event_id) continue;
-      if (ticket.status === "pending") row.unsold += 1;
-      else if (ticket.status === "paid" || ticket.status === "used") row.sold += 1;
+      const groupKey = ticket.ticket_group_id || ticket.id;
+      if (!ticketGroups.has(groupKey)) ticketGroups.set(groupKey, []);
+      ticketGroups.get(groupKey).push(ticket);
+    }
+    let totalSold = 0;
+    let totalUnsold = 0;
+    for (const group of ticketGroups.values()) {
+      const soldTicket = group.find((ticket) => ticket.status === "paid" || ticket.status === "used");
+      if (soldTicket) {
+        totalSold += 1;
+        const row = packageRows.get(soldTicket.package_id);
+        if (row && row.event_id === soldTicket.event_id) row.sold += 1;
+        continue;
+      }
+      if (!group.some((ticket) => ticket.status === "pending")) continue;
+      totalUnsold += 1;
+      for (const packageId of new Set(group.map((ticket) => ticket.package_id))) {
+        const row = packageRows.get(packageId);
+        if (row && row.event_id === group[0].event_id) row.unsold += 1;
+      }
     }
     rows.sort((a, b) => a.event_title.localeCompare(b.event_title)
       || a.package_name.localeCompare(b.package_name));
     sendJson(response, 200, {
-      total_sold: rows.reduce((total, row) => total + row.sold, 0),
-      total_unsold: rows.reduce((total, row) => total + row.unsold, 0),
+      total_sold: totalSold,
+      total_unsold: totalUnsold,
       rows
     });
     return;
@@ -3273,44 +3280,76 @@ async function handleAdminApi(request, response, requestUrl) {
     return;
   }
 
-  if (pathname === "/api/admin/tickets/package-qr" && request.method === "POST") {
+  if (pathname === "/api/admin/tickets/event-qr" && request.method === "POST") {
     const body = await readJsonBody(request, 4096);
     const eventSlug = typeof body.event_slug === "string" ? body.event_slug : "";
-    const packageSlug = typeof body.package_slug === "string" ? body.package_slug : "";
     const quantity = body.quantity;
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)
-      || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(packageSlug)
       || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100) {
-      throw new HttpError(400, "Choose a valid event package.");
+      throw new HttpError(400, "Choose a valid event and ticket quantity.");
     }
-    const { event, item } = await getEventPackage(config, eventSlug, packageSlug, {
-      requirePublished: false
+    const eventQuery = new URLSearchParams({
+      slug: `eq.${eventSlug}`,
+      select: "id,slug,title",
+      limit: "1"
     });
+    const events = await supabaseRequest(config, `events?${eventQuery}`);
+    const event = events && events[0];
+    if (!event) throw new HttpError(404, "Event not found.");
+    const packageQuery = new URLSearchParams({
+      event_id: `eq.${event.id}`,
+      is_active: "eq.true",
+      select: "id,slug,name,price",
+      order: "sort_order.asc"
+    });
+    const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
+    if (!packages || packages.length < 2) {
+      throw new HttpError(400, "Add at least two active packages, such as Standard and Premium, before generating paired ticket QR codes.");
+    }
+    if (packages.some((item) => !Number.isSafeInteger(item.price) || item.price < 1
+      || !Number.isSafeInteger(item.price * 100))) {
+      throw new HttpError(500, "An event package has an invalid payment amount.");
+    }
     const origin = new URL(request.headers.origin);
-    const tickets = Array.from({ length: quantity }, () => ({
-      event_id: event.id,
-      package_id: item.id,
-      payment_reference: `BATCH-${crypto.randomUUID()}`,
-      ticket_token: crypto.randomBytes(32).toString("base64url"),
-      buyer_email: null,
-      amount: item.price,
-      currency: "NGN",
-      status: "pending",
-      payment_method: null
+    const groupedTickets = Array.from({ length: quantity }, () => ({
+      groupId: crypto.randomUUID(),
+      options: packages.map((item) => ({
+        event_id: event.id,
+        package_id: item.id,
+        payment_reference: `BATCH-${crypto.randomUUID()}`,
+        ticket_token: crypto.randomBytes(32).toString("base64url"),
+        ticket_group_id: null,
+        buyer_email: null,
+        amount: item.price,
+        currency: "NGN",
+        status: "pending",
+        payment_method: null,
+        item
+      }))
     }));
-    const ticketQrCodes = await Promise.all(tickets.map(async (ticket, index) => {
-      const ticketUrl = new URL("/ticket", origin);
-      ticketUrl.searchParams.set("ticket", ticket.ticket_token);
-      return {
-        number: index + 1,
-        ticket_code: ticket.ticket_token,
-        qr_code: await QRCode.toDataURL(ticketUrl.href, {
-          errorCorrectionLevel: "H",
-          margin: 2,
-          width: 240
-        })
-      };
-    }));
+    for (const group of groupedTickets) {
+      for (const ticket of group.options) ticket.ticket_group_id = group.groupId;
+    }
+    const tickets = groupedTickets.flatMap((group) => group.options);
+    const ticketQrCodes = await Promise.all(groupedTickets.map(async (group, index) => ({
+      number: index + 1,
+      ticket_group_id: group.groupId,
+      options: await Promise.all(group.options.map(async (ticket) => {
+        const ticketUrl = new URL("/ticket", origin);
+        ticketUrl.searchParams.set("ticket", ticket.ticket_token);
+        return {
+          package_name: ticket.item.name,
+          amount: ticket.amount,
+          ticket_code: ticket.ticket_token,
+          qr_code: await QRCode.toDataURL(ticketUrl.href, {
+            errorCorrectionLevel: "H",
+            margin: 2,
+            width: 240
+          })
+        };
+      }))
+    })));
+    for (const ticket of tickets) delete ticket.item;
     const savedTickets = await supabaseRequest(
       config,
       "event_tickets?select=id",
@@ -3325,8 +3364,6 @@ async function handleAdminApi(request, response, requestUrl) {
     }
     sendJson(response, 200, {
       event_title: event.title,
-      package_name: item.name,
-      amount: item.price,
       tickets: ticketQrCodes
     });
     return;

@@ -37,6 +37,17 @@ test("direct Paystack checkout issues a verified single-use QR ticket", async ()
     const url = new URL(input);
     if (url.hostname === "127.0.0.1") return realFetch(input, options);
     if (url.hostname === "supabase.test") {
+      if (url.pathname.endsWith("/rpc/event_ticket_confirm_sale")) {
+        const { p_ticket_token, p_payment_method, p_payment_reference } = JSON.parse(options.body);
+        if (savedTicket && savedTicket.ticket_token === p_ticket_token
+          && savedTicket.status === "pending"
+          && savedTicket.payment_method === p_payment_method
+          && savedTicket.payment_reference === p_payment_reference) {
+          savedTicket = { ...savedTicket, status: "paid", paid_at: new Date().toISOString() };
+          return Response.json([savedTicket]);
+        }
+        return Response.json([]);
+      }
       if (url.pathname.endsWith("/events")) return Response.json([event]);
       if (url.pathname.endsWith("/event_packages")) return Response.json([item]);
       if (url.pathname.endsWith("/event_tickets")) {

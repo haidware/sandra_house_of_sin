@@ -42,6 +42,7 @@ test("staff ticket batches require payment before one-time entry", async () => {
   const ticketSummaryRanges = [];
   let initialized = null;
   let paymentReference = "";
+  let failNextPaystackInitialization = false;
   Object.assign(process.env, {
     VITE_SUPABASE_URL: "https://supabase.test",
     SUPABASE_SERVICE_ROLE_KEY: "service-role-key-for-ticket-test",
@@ -55,6 +56,63 @@ test("staff ticket batches require payment before one-time entry", async () => {
     if (url.hostname === "127.0.0.1") return realFetch(input, options);
     if (url.hostname === "supabase.test") {
       const query = new URLSearchParams(url.search);
+      if (url.pathname.endsWith("/rpc/event_ticket_reserve_option")) {
+        const { p_ticket_token, p_buyer_email } = JSON.parse(options.body);
+        const ticket = tickets.find((row) => row.ticket_token === p_ticket_token);
+        const siblings = ticket && ticket.ticket_group_id
+          ? tickets.filter((row) => row.ticket_group_id === ticket.ticket_group_id && row.id !== ticket.id)
+          : [];
+        if (!ticket || ticket.status !== "pending" || ticket.payment_method
+          || siblings.some((row) => !["pending", "void"].includes(row.status) || row.payment_method)) {
+          return Response.json([]);
+        }
+        siblings.forEach((row) => { row.status = "void"; });
+        ticket.payment_method = "paystack";
+        ticket.buyer_email = p_buyer_email;
+        return Response.json([{ ...ticket }]);
+      }
+      if (url.pathname.endsWith("/rpc/event_ticket_release_option")) {
+        const { p_ticket_token } = JSON.parse(options.body);
+        const ticket = tickets.find((row) => row.ticket_token === p_ticket_token);
+        if (!ticket || ticket.status !== "pending" || ticket.payment_method !== "paystack") {
+          return Response.json([]);
+        }
+        ticket.payment_method = null;
+        ticket.buyer_email = null;
+        ticket.checkout_url = null;
+        if (ticket.ticket_group_id) {
+          tickets
+            .filter((row) => row.ticket_group_id === ticket.ticket_group_id && row.status === "void")
+            .forEach((row) => { row.status = "pending"; });
+        }
+        return Response.json([{ ...ticket }]);
+      }
+      if (url.pathname.endsWith("/rpc/event_ticket_confirm_sale")) {
+        const {
+          p_ticket_token,
+          p_payment_method,
+          p_payment_reference,
+          p_buyer_email
+        } = JSON.parse(options.body);
+        const ticket = tickets.find((row) => row.ticket_token === p_ticket_token);
+        const siblings = ticket && ticket.ticket_group_id
+          ? tickets.filter((row) => row.ticket_group_id === ticket.ticket_group_id && row.id !== ticket.id)
+          : [];
+        if (!ticket || ticket.status !== "pending"
+          || (p_payment_method === "cash" && ticket.payment_method)
+          || (p_payment_method === "paystack"
+            && (ticket.payment_method !== "paystack" || ticket.payment_reference !== p_payment_reference))
+          || siblings.some((row) => ["paid", "used"].includes(row.status))) {
+          return Response.json([]);
+        }
+        ticket.status = "paid";
+        ticket.payment_method = p_payment_method;
+        ticket.buyer_email = p_buyer_email || ticket.buyer_email;
+        ticket.paid_at = new Date().toISOString();
+        ticket.checkout_url = null;
+        siblings.forEach((row) => { row.status = "void"; });
+        return Response.json([{ ...ticket }]);
+      }
       if (url.pathname.endsWith("/event_ticket_settings")) {
         if (options.method === "PATCH") {
           Object.assign(settings, JSON.parse(options.body));
@@ -129,6 +187,10 @@ test("staff ticket batches require payment before one-time entry", async () => {
     }
     if (url.hostname === "api.paystack.co" && url.pathname === "/transaction/initialize") {
       initialized = JSON.parse(options.body);
+      if (failNextPaystackInitialization) {
+        failNextPaystackInitialization = false;
+        return Response.json({ status: false }, { status: 500 });
+      }
       paymentReference = "staff-ref-1";
       return Response.json({
         status: true,
@@ -188,21 +250,25 @@ test("staff ticket batches require payment before one-time entry", async () => {
     const code = generatedCodeBody.code;
     assert.match(code, /^[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}$/);
 
-    const generatedBatch = await request("/api/admin/tickets/package-qr", {
+    const generatedBatch = await request("/api/admin/tickets/event-qr", {
       event_slug: event.slug,
-      package_slug: item.slug,
-      quantity: 2
+      quantity: 3
     }, adminCookie);
     const batch = await generatedBatch.json();
     assert.equal(generatedBatch.status, 200, JSON.stringify(batch));
-    assert.equal(batch.tickets.length, 2);
-    assert.ok(batch.tickets.every((ticket) => /^data:image\/png;base64,/.test(ticket.qr_code)));
+    assert.equal(batch.tickets.length, 3);
+    assert.ok(batch.tickets.every((ticket) => ticket.options.length === 2));
+    assert.ok(batch.tickets.flatMap((ticket) => ticket.options)
+      .every((option) => /^data:image\/png;base64,/.test(option.qr_code)));
+    assert.equal(tickets.length, 6);
+    assert.equal(new Set(tickets.map((ticket) => ticket.ticket_group_id)).size, 3);
     assert.ok(tickets.every((ticket) => ticket.status === "pending" && ticket.payment_method === null));
 
     tickets.push(...Array.from({ length: 1001 }, () => ({
       id: crypto.randomUUID(),
       event_id: event.id,
       package_id: item.id,
+      ticket_group_id: null,
       status: "pending"
     })));
     const getAdmin = (path) => fetch(`${origin}${path}`, {
@@ -212,7 +278,7 @@ test("staff ticket batches require payment before one-time entry", async () => {
     const initialSummary = await initialSummaryResponse.json();
     assert.equal(initialSummaryResponse.status, 200, JSON.stringify(initialSummary));
     assert.equal(initialSummary.total_sold, 0);
-    assert.equal(initialSummary.total_unsold, 1003);
+    assert.equal(initialSummary.total_unsold, 1004);
     assert.ok(ticketSummaryRanges.includes(1000), "summary must load beyond the first 1000 tickets");
     assert.deepEqual(initialSummary.rows.find((row) => row.package_id === items[1].id), {
       event_id: event.id,
@@ -220,11 +286,11 @@ test("staff ticket batches require payment before one-time entry", async () => {
       package_id: items[1].id,
       package_name: items[1].name,
       sold: 0,
-      unsold: 0
+      unsold: 3
     });
 
     const unauthorized = await request("/api/tickets/staff/cash", {
-      ticket_token: batch.tickets[0].ticket_code
+      ticket_token: batch.tickets[0].options[0].ticket_code
     });
     assert.equal(unauthorized.status, 401);
 
@@ -235,20 +301,32 @@ test("staff ticket batches require payment before one-time entry", async () => {
     const staffRequest = (path, body) => request(path, body, staffCookie);
 
     const unpaidScan = await staffRequest("/api/tickets/staff/redeem", {
-      ticket_token: batch.tickets[0].ticket_code
+      ticket_token: batch.tickets[0].options[0].ticket_code
     });
     assert.equal(unpaidScan.status, 409);
 
     const cashSale = await staffRequest("/api/tickets/staff/cash", {
-      ticket_token: batch.tickets[0].ticket_code
+      ticket_token: batch.tickets[0].options[0].ticket_code
     });
     const paidCashTicket = await cashSale.json();
     assert.equal(cashSale.status, 200, JSON.stringify(paidCashTicket));
     assert.equal(paidCashTicket.ticket_status, "paid");
     assert.equal(paidCashTicket.payment_method, "cash");
-    assert.equal(tickets[0].status, "paid");
+    const standardTicket = batch.tickets[0].options[0];
+    const premiumTicket = batch.tickets[0].options[1];
+    assert.equal(tickets.find((ticket) => ticket.ticket_token === standardTicket.ticket_code).status, "paid");
+    assert.equal(tickets.find((ticket) => ticket.ticket_token === premiumTicket.ticket_code).status, "void");
+    const invalidatedPackageQr = await fetch(
+      `${origin}/api/tickets/staff/ticket?token=${encodeURIComponent(premiumTicket.ticket_code)}`,
+      { headers: { Cookie: staffCookie } }
+    );
+    assert.equal(invalidatedPackageQr.status, 409);
+    const invalidatedCashSale = await staffRequest("/api/tickets/staff/cash", {
+      ticket_token: premiumTicket.ticket_code
+    });
+    assert.equal(invalidatedCashSale.status, 409);
     const ticketStatus = await fetch(
-      `${origin}/api/tickets/staff/ticket?token=${encodeURIComponent(batch.tickets[0].ticket_code)}`,
+      `${origin}/api/tickets/staff/ticket?token=${encodeURIComponent(standardTicket.ticket_code)}`,
       { headers: { Cookie: staffCookie } }
     );
     const ticketStatusBody = await ticketStatus.json();
@@ -257,32 +335,36 @@ test("staff ticket batches require payment before one-time entry", async () => {
     assert.match(ticketStatusBody.qr_code, /^data:image\/png;base64,/);
 
     const firstCheckin = await staffRequest("/api/tickets/staff/redeem", {
-      ticket_token: batch.tickets[0].ticket_code
+      ticket_token: standardTicket.ticket_code
     });
     assert.equal(firstCheckin.status, 200);
     assert.equal((await firstCheckin.json()).payment_method, "cash");
     const duplicateCheckin = await staffRequest("/api/tickets/staff/redeem", {
-      ticket_token: batch.tickets[0].ticket_code
+      ticket_token: standardTicket.ticket_code
     });
     assert.equal(duplicateCheckin.status, 409);
 
     const paystackInit = await staffRequest("/api/payments/initialize", {
       staff_sale: true,
-      ticket_token: batch.tickets[1].ticket_code,
+      ticket_token: batch.tickets[1].options[1].ticket_code,
       email: "guest@example.com"
     });
     const checkout = await paystackInit.json();
     assert.equal(paystackInit.status, 200, JSON.stringify(checkout));
-    assert.equal(initialized.amount, "6000000");
+    assert.equal(initialized.amount, "8000000");
     const callbackUrl = new URL(initialized.callback_url);
     assert.equal(callbackUrl.pathname, "/ticket");
     assert.equal(callbackUrl.searchParams.get("sale"), "1");
-    assert.equal(callbackUrl.searchParams.get("ticket"), batch.tickets[1].ticket_code);
-    assert.equal(tickets[1].payment_reference, paymentReference);
-    assert.equal(tickets[1].status, "pending");
-    assert.equal(tickets[1].payment_method, "paystack");
+    const premiumPaystackTicket = batch.tickets[1].options[1];
+    const paystackTicketRow = tickets.find((ticket) => ticket.ticket_token === premiumPaystackTicket.ticket_code);
+    const invalidatedStandardRow = tickets.find((ticket) => ticket.ticket_token === batch.tickets[1].options[0].ticket_code);
+    assert.equal(callbackUrl.searchParams.get("ticket"), premiumPaystackTicket.ticket_code);
+    assert.equal(paystackTicketRow.payment_reference, paymentReference);
+    assert.equal(paystackTicketRow.status, "pending");
+    assert.equal(paystackTicketRow.payment_method, "paystack");
+    assert.equal(invalidatedStandardRow.status, "void");
     const pendingPaystackScan = await staffRequest("/api/tickets/staff/redeem", {
-      ticket_token: batch.tickets[1].ticket_code
+      ticket_token: premiumPaystackTicket.ticket_code
     });
     assert.equal(pendingPaystackScan.status, 409);
 
@@ -292,14 +374,39 @@ test("staff ticket batches require payment before one-time entry", async () => {
     assert.equal(paidPaystackTicket.verified, true);
     assert.equal(paidPaystackTicket.ticket_status, "paid");
     assert.equal(paidPaystackTicket.payment_method, "paystack");
-    assert.equal(tickets[1].status, "paid");
+    assert.equal(paystackTicketRow.status, "paid");
+
+    const failedCheckoutTicket = batch.tickets[2];
+    failNextPaystackInitialization = true;
+    const failedPaystackInit = await staffRequest("/api/payments/initialize", {
+      staff_sale: true,
+      ticket_token: failedCheckoutTicket.options[0].ticket_code,
+      email: "retry@example.com"
+    });
+    assert.equal(failedPaystackInit.status, 502);
+    const releasedGroup = tickets.filter((ticket) => ticket.ticket_group_id === failedCheckoutTicket.ticket_group_id);
+    assert.ok(releasedGroup.every((ticket) => ticket.status === "pending" && ticket.payment_method === null));
+    const retryBankTransferSale = await staffRequest("/api/tickets/staff/bank-transfer", {
+      ticket_token: failedCheckoutTicket.options[1].ticket_code
+    });
+    const bankTransferTicket = await retryBankTransferSale.json();
+    assert.equal(retryBankTransferSale.status, 200, JSON.stringify(bankTransferTicket));
+    assert.equal(bankTransferTicket.payment_method, "bank_transfer");
+    const bankTransferCheckin = await staffRequest("/api/tickets/staff/redeem", {
+      ticket_token: failedCheckoutTicket.options[1].ticket_code
+    });
+    const checkedInBankTransferTicket = await bankTransferCheckin.json();
+    assert.equal(bankTransferCheckin.status, 200, JSON.stringify(checkedInBankTransferTicket));
+    assert.equal(checkedInBankTransferTicket.payment_method, "bank_transfer");
 
     const finalSummaryResponse = await getAdmin("/api/admin/tickets/summary");
     const finalSummary = await finalSummaryResponse.json();
     assert.equal(finalSummaryResponse.status, 200, JSON.stringify(finalSummary));
-    assert.equal(finalSummary.total_sold, 2);
+    assert.equal(finalSummary.total_sold, 3);
     assert.equal(finalSummary.total_unsold, 1001);
-    assert.equal(finalSummary.rows.find((row) => row.package_id === item.id).sold, 2);
+    assert.equal(finalSummary.rows.find((row) => row.package_id === item.id).sold, 1);
+    assert.equal(finalSummary.rows.find((row) => row.package_id === items[1].id).sold, 2);
+    assert.equal(finalSummary.rows.find((row) => row.package_id === items[1].id).unsold, 0);
   } finally {
     global.fetch = realFetch;
     for (const [key, value] of Object.entries(env)) {

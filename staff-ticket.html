@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=20261221-tickets">
-  <link rel="stylesheet" href="admin.css?v=20261221-tickets">
+  <link rel="stylesheet" href="admin.css?v=20261223-bank-transfer">
 </head>
 <body class="inner-page" data-ticket-redeem-api="/api/tickets/staff/redeem">
   <header class="nav-wrap">
@@ -43,6 +43,7 @@
           <a class="button button-outline" id="ticket-continue-payment" href="#" hidden>Continue Paystack payment</a>
           <div class="ticket-sale-controls" id="ticket-sale-controls" hidden>
             <button class="button button-outline" id="cash-sale" type="button">Cash received — mark paid</button>
+            <button class="button button-outline" id="bank-transfer-sale" type="button">Bank transfer received — mark paid</button>
             <form id="ticket-paystack-form">
               <label for="ticket-buyer-email">Guest email for Paystack</label>
               <input id="ticket-buyer-email" name="email" type="email" autocomplete="email" maxlength="254" required>
@@ -86,7 +87,7 @@
       </section>
     </section>
   </main>
-  <script src="admin-tickets.js?v=20261221-tickets"></script>
-  <script src="staff-ticket.js?v=20261221-tickets"></script>
+  <script src="admin-tickets.js?v=20261223-bank-transfer"></script>
+  <script src="staff-ticket.js?v=20261223-bank-transfer"></script>
 </body>
 </html>

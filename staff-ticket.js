@@ -67,6 +67,9 @@ function renderTicket(ticket) {
   document.querySelector("#ticket-package").textContent = ticket.package_name || "";
   document.querySelector("#ticket-price").textContent =
     `₦${Number(ticket.amount).toLocaleString("en-NG")}`;
+  document.querySelector("#ticket-sale-code").textContent = ticket.ticket_code
+    ? `Ticket number: ${ticket.ticket_code}`
+    : "";
 
   ticketSaleControls.hidden = status !== "pending" || Boolean(paymentMethod);
   ticketContinuePayment.hidden = !(status === "pending" && ticket.checkout_url);
@@ -88,9 +91,6 @@ function renderTicket(ticket) {
   document.querySelector("#ticket-result-price").textContent =
     `₦${Number(ticket.amount).toLocaleString("en-NG")}`;
   document.querySelector("#ticket-result-method").textContent = `Payment method: ${methodLabel}`;
-  document.querySelector("#ticket-code").textContent = ticket.ticket_code
-    ? `Original ticket code: ${ticket.ticket_code}`
-    : "";
   ticketRetryButton.hidden = true;
 }
 

@@ -224,6 +224,7 @@ test("staff ticket batches require payment before one-time entry", async () => {
     const staffTicketPageHtml = await staffTicketPage.text();
     assert.equal(staffTicketPage.status, 200);
     assert.doesNotMatch(staffTicketPageHtml, /id="ticket-(?:qr|print)"/);
+    assert.match(staffTicketPageHtml, /id="ticket-sale-code"/);
     assert.match(staffTicketPageHtml, /No reprint is needed/);
     const staffPage = await fetch(`${origin}/ticket`);
     const staffPageHtml = await staffPage.text();

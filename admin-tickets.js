@@ -8,9 +8,12 @@ const ticketRedeemApi = document.body.dataset.ticketRedeemApi || "/api/admin/tic
 const allowPartnerBookingRedirect = document.body.dataset.ticketBookingRedirect === "true";
 let cameraStream = null;
 let cameraDetector = null;
+let cameraCanvas = null;
+let cameraCanvasContext = null;
 let cameraFrame = 0;
 let cameraActive = false;
 let scanPending = false;
+let lastCameraScanAt = 0;
 
 function showTicketScanResult(message, isError = false) {
   ticketScanResult.textContent = message;
@@ -100,13 +103,53 @@ function stopCamera() {
 
 async function scanCameraFrame() {
   if (!cameraActive) return;
-  if (!scanPending && ticketCamera.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+  if (!scanPending
+    && Date.now() - lastCameraScanAt >= 150
+    && ticketCamera.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
     scanPending = true;
+    lastCameraScanAt = Date.now();
     try {
-      const detections = await cameraDetector.detect(ticketCamera);
-      if (detections.length) {
+      let rawValue = "";
+      if (cameraDetector) {
+        const detections = await cameraDetector.detect(ticketCamera);
+        rawValue = detections.length ? detections[0].rawValue : "";
+      } else {
+        const videoWidth = ticketCamera.videoWidth;
+        const videoHeight = ticketCamera.videoHeight;
+        if (videoWidth && videoHeight) {
+          if (!cameraCanvas) {
+            cameraCanvas = document.createElement("canvas");
+            cameraCanvasContext = cameraCanvas.getContext("2d", { willReadFrequently: true });
+          }
+          if (!cameraCanvasContext) throw new Error("Could not prepare the camera image for scanning.");
+          const scale = Math.min(1, 640 / videoWidth);
+          cameraCanvas.width = Math.round(videoWidth * scale);
+          cameraCanvas.height = Math.round(videoHeight * scale);
+          cameraCanvasContext.drawImage(
+            ticketCamera,
+            0,
+            0,
+            cameraCanvas.width,
+            cameraCanvas.height
+          );
+          const imageData = cameraCanvasContext.getImageData(
+            0,
+            0,
+            cameraCanvas.width,
+            cameraCanvas.height
+          );
+          const result = window.jsQR(
+            imageData.data,
+            imageData.width,
+            imageData.height,
+            { inversionAttempts: "attemptBoth" }
+          );
+          rawValue = result ? result.data : "";
+        }
+      }
+      if (rawValue) {
         stopCamera();
-        await redeemTicket(detections[0].rawValue);
+        await redeemTicket(rawValue);
         return;
       }
     } catch (error) {
@@ -121,19 +164,21 @@ async function scanCameraFrame() {
 }
 
 startTicketCamera.addEventListener("click", async () => {
-  if (!("BarcodeDetector" in window)) {
-    showTicketScanResult("QR camera scanning is not supported in this browser. Use a QR scanner or enter the ticket code manually.", true);
-    return;
-  }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     showTicketScanResult("Camera access requires HTTPS and browser permission. Enter the ticket code manually if needed.", true);
+    return;
+  }
+  if (!("BarcodeDetector" in window) && typeof window.jsQR !== "function") {
+    showTicketScanResult("QR scanning is unavailable. Use a QR scanner or enter the ticket code manually.", true);
     return;
   }
 
   startTicketCamera.disabled = true;
   showTicketScanResult("Requesting camera access…");
   try {
-    cameraDetector = new BarcodeDetector({ formats: ["qr_code"] });
+    cameraDetector = "BarcodeDetector" in window
+      ? new BarcodeDetector({ formats: ["qr_code"] })
+      : null;
     cameraStream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: { facingMode: { ideal: "environment" } }

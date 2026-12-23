@@ -1,7 +1,38 @@
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { test } = require("node:test");
+const QRCode = require("qrcode");
+const decodeQr = require("./assets/jsqr.js");
 const { createServer } = require("./server");
+
+test("local QR scanner decodes a printed ticket token", () => {
+  const token = "A".repeat(43);
+  const qr = QRCode.create(token);
+  const scale = 5;
+  const quietZone = 4;
+  const side = (qr.modules.size + quietZone * 2) * scale;
+  const pixels = new Uint8ClampedArray(side * side * 4).fill(255);
+
+  for (let row = 0; row < qr.modules.size; row += 1) {
+    for (let column = 0; column < qr.modules.size; column += 1) {
+      if (!qr.modules.get(row, column)) continue;
+      const top = (row + quietZone) * scale;
+      const left = (column + quietZone) * scale;
+      for (let y = top; y < top + scale; y += 1) {
+        for (let x = left; x < left + scale; x += 1) {
+          const offset = (y * side + x) * 4;
+          pixels[offset] = 0;
+          pixels[offset + 1] = 0;
+          pixels[offset + 2] = 0;
+        }
+      }
+    }
+  }
+
+  const result = decodeQr(pixels, side, side, { inversionAttempts: "attemptBoth" });
+  assert.ok(result);
+  assert.equal(result.data, token);
+});
 
 test("staff ticket batches require payment before one-time entry", async () => {
   const realFetch = global.fetch;
@@ -225,7 +256,14 @@ test("staff ticket batches require payment before one-time entry", async () => {
     assert.equal(staffTicketPage.status, 200);
     assert.doesNotMatch(staffTicketPageHtml, /id="ticket-(?:qr|print)"/);
     assert.match(staffTicketPageHtml, /id="ticket-sale-code"/);
+    assert.match(staffTicketPageHtml, /assets\/jsqr\.js\?v=/);
     assert.match(staffTicketPageHtml, /No reprint is needed/);
+    const qrScannerScript = await fetch(`${origin}/assets/jsqr.js`);
+    assert.equal(qrScannerScript.status, 200);
+    assert.match(await qrScannerScript.text(), /webpackUniversalModuleDefinition/);
+    const scannerController = await fetch(`${origin}/admin-tickets.js`);
+    assert.equal(scannerController.status, 200);
+    assert.match(await scannerController.text(), /window\.jsQR\(/);
     const staffPage = await fetch(`${origin}/ticket`);
     const staffPageHtml = await staffPage.text();
     assert.equal(staffPage.status, 200);

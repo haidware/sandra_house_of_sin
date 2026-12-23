@@ -5,6 +5,7 @@ const stopTicketCamera = document.querySelector("#stop-ticket-camera");
 const ticketCodeForm = document.querySelector("#ticket-code-form");
 const ticketCodeInput = document.querySelector("#ticket-code-input");
 const ticketRedeemApi = document.body.dataset.ticketRedeemApi || "/api/admin/tickets/redeem";
+const allowPartnerBookingRedirect = document.body.dataset.ticketBookingRedirect === "true";
 let cameraStream = null;
 let cameraDetector = null;
 let cameraFrame = 0;
@@ -29,10 +30,32 @@ function extractTicketToken(value) {
   }
 }
 
+function extractPartnerBookingRedirect(value) {
+  if (!allowPartnerBookingRedirect) return "";
+  try {
+    const url = new URL(String(value || "").trim());
+    const eventSlug = url.searchParams.get("event") || "";
+    const packageSlug = url.searchParams.get("package") || "";
+    if (url.origin !== window.location.origin || url.pathname !== "/ticket/booking"
+      || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)
+      || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(packageSlug)) {
+      return "";
+    }
+    return url.href;
+  } catch {
+    return "";
+  }
+}
+
 async function redeemTicket(value) {
+  const bookingRedirect = extractPartnerBookingRedirect(value);
+  if (bookingRedirect) {
+    window.location.assign(bookingRedirect);
+    return;
+  }
   const ticketToken = extractTicketToken(value);
   if (!ticketToken) {
-    showTicketScanResult("That QR code is not a Sandra's House of Sin ticket.", true);
+    showTicketScanResult("That QR code is not a House of Sin ticket or partner booking link.", true);
     return;
   }
 

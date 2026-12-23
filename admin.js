@@ -676,7 +676,7 @@ async function loadTicketSalesSummary() {
       totals.append(metric);
     }
 
-    status.textContent = "Sold includes paid and checked-in tickets. Unsold includes tickets awaiting payment.";
+    status.textContent = "Counts cover House of Sin ticket QR sales only. Partner-booking sales and entry scans are managed externally and are not included.";
     if (!data.rows.length) {
       summary.textContent = "No event packages found.";
       return;
@@ -685,7 +685,7 @@ async function loadTicketSalesSummary() {
       const card = document.createElement("article");
       card.className = "ticket-sales-row";
       const heading = document.createElement("h3");
-      heading.textContent = `${row.event_title} · ${row.package_name}`;
+      heading.textContent = `${row.event_title} · ${row.package_name}${row.external_booking ? " · Partner-managed" : ""}`;
       const counts = document.createElement("div");
       counts.className = "ticket-sales-counts";
       for (const [label, value] of [["Sold", row.sold], ["Unsold", row.unsold]]) {
@@ -782,7 +782,7 @@ document.querySelector("#event-ticket-qr-generate").addEventListener("click", as
     });
     const instructions = document.createElement("p");
     instructions.className = "ticket-print-instructions";
-    instructions.textContent = "Each ticket contains all active package options. Select one package only; once its sale is started, the other package QR codes are disabled.";
+    instructions.textContent = "House of Sin package QRs use staff payment and entry scanning. Partner-booking QRs open the external booking site, where the partner issues and validates its ticket. Partner sales are not included in House of Sin ticket counts.";
     const ticketList = document.createElement("div");
     ticketList.className = "package-qr-ticket-list";
     result.tickets.forEach((ticket) => {
@@ -798,6 +798,7 @@ document.querySelector("#event-ticket-qr-generate").addEventListener("click", as
         optionCard.className = "package-qr-option";
         const label = document.createElement("strong");
         label.textContent = option.package_name;
+        if (option.booking_url) label.textContent += " · Partner booking";
         const amount = document.createElement("span");
         amount.textContent = `₦${Number(option.amount).toLocaleString("en-NG")}`;
         const image = document.createElement("img");
@@ -807,7 +808,11 @@ document.querySelector("#event-ticket-qr-generate").addEventListener("click", as
         download.href = option.qr_code;
         download.download = `${eventSlug}-ticket-${ticket.number}-${slugify(option.package_name)}.png`;
         download.textContent = "Download QR";
-        optionCard.append(label, amount, image, download);
+        const note = document.createElement("small");
+        note.textContent = option.booking_url
+          ? "Opens partner booking; partner issues and scans the final ticket."
+          : "House of Sin ticket; staff confirms payment and checks entry.";
+        optionCard.append(label, amount, image, download, note);
         options.append(optionCard);
       });
       card.append(heading, options);

@@ -224,6 +224,7 @@ test("staff ticket batches require payment before one-time entry", async () => {
     const staffPageHtml = await staffPage.text();
     assert.equal(staffPage.status, 200);
     assert.match(staffPageHtml, /staff-ticket\.js/);
+    assert.match(staffPageHtml, /data-ticket-booking-redirect="true"/);
     const customerTicketPage = await fetch(`${origin}/ticket.html`);
     assert.equal(customerTicketPage.status, 200);
 
@@ -285,6 +286,7 @@ test("staff ticket batches require payment before one-time entry", async () => {
       event_title: event.title,
       package_id: items[1].id,
       package_name: items[1].name,
+      external_booking: false,
       sold: 0,
       unsold: 3
     });
@@ -407,6 +409,40 @@ test("staff ticket batches require payment before one-time entry", async () => {
     assert.equal(finalSummary.rows.find((row) => row.package_id === item.id).sold, 1);
     assert.equal(finalSummary.rows.find((row) => row.package_id === items[1].id).sold, 2);
     assert.equal(finalSummary.rows.find((row) => row.package_id === items[1].id).unsold, 0);
+
+    items[1].booking_url = "https://booking.example.test/night-with-sandra/premium";
+    const ticketCountBeforePartnerBatch = tickets.length;
+    const partnerBatchResponse = await request("/api/admin/tickets/event-qr", {
+      event_slug: event.slug,
+      quantity: 1
+    }, adminCookie);
+    const partnerBatch = await partnerBatchResponse.json();
+    assert.equal(partnerBatchResponse.status, 200, JSON.stringify(partnerBatch));
+    assert.equal(partnerBatch.tickets[0].options.length, 2);
+    const partnerOption = partnerBatch.tickets[0].options.find((option) => option.package_name === "Premium");
+    assert.equal(partnerOption.booking_url, items[1].booking_url);
+    assert.match(partnerOption.qr_code, /^data:image\/png;base64,/);
+    assert.equal(tickets.length, ticketCountBeforePartnerBatch + 1, "external packages should not create local ticket rows");
+
+    const directPartnerPayment = await request("/api/payments/initialize", {
+      event_slug: event.slug,
+      package_slug: "premium",
+      email: "guest@example.com"
+    });
+    assert.equal(directPartnerPayment.status, 409);
+
+    const partnerRedirect = await fetch(
+      `${origin}/ticket/booking?event=${event.slug}&package=premium`,
+      { redirect: "manual" }
+    );
+    assert.equal(partnerRedirect.status, 302);
+    assert.equal(partnerRedirect.headers.get("location"), items[1].booking_url);
+
+    const summaryAfterPartnerBatchResponse = await getAdmin("/api/admin/tickets/summary");
+    const summaryAfterPartnerBatch = await summaryAfterPartnerBatchResponse.json();
+    assert.equal(summaryAfterPartnerBatchResponse.status, 200, JSON.stringify(summaryAfterPartnerBatch));
+    assert.equal(summaryAfterPartnerBatch.rows.find((row) => row.package_id === items[1].id).external_booking, true);
+    assert.equal(summaryAfterPartnerBatch.rows.find((row) => row.package_id === items[1].id).unsold, 0);
   } finally {
     global.fetch = realFetch;
     for (const [key, value] of Object.entries(env)) {

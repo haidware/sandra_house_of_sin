@@ -2531,7 +2531,7 @@ async function getEventPackage(config, eventSlug, packageSlug, options = {}) {
     event_id: `eq.${event.id}`,
     slug: `eq.${packageSlug}`,
     is_active: "eq.true",
-    select: "id,event_id,slug,name,price",
+    select: "id,event_id,slug,name,price,booking_url",
     limit: "1"
   });
   const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
@@ -2739,6 +2739,9 @@ async function handlePaymentApi(request, response, requestUrl) {
       const result = await getEventPackage(config, eventSlug, packageSlug);
       event = result.event;
       item = result.item;
+      if (item.booking_url) {
+        throw new HttpError(409, "This package must be booked through its external booking link.");
+      }
       ticketToken = crypto.randomBytes(32).toString("base64url");
     }
 
@@ -3194,7 +3197,7 @@ async function handleAdminApi(request, response, requestUrl) {
   if (pathname === "/api/admin/tickets/summary" && request.method === "GET") {
     const [events, packages, ticketRows] = await Promise.all([
       supabaseRequest(config, "events?select=id,title"),
-      supabaseRequest(config, "event_packages?select=id,event_id,name"),
+      supabaseRequest(config, "event_packages?select=id,event_id,name,booking_url"),
       getAllTicketRowsForSummary(config)
     ]);
     const eventTitles = new Map((events || []).map((event) => [event.id, event.title]));
@@ -3203,6 +3206,7 @@ async function handleAdminApi(request, response, requestUrl) {
       event_title: eventTitles.get(item.event_id),
       package_id: item.id,
       package_name: item.name,
+      external_booking: Boolean(item.booking_url),
       sold: 0,
       unsold: 0
     }));
@@ -3299,21 +3303,35 @@ async function handleAdminApi(request, response, requestUrl) {
     const packageQuery = new URLSearchParams({
       event_id: `eq.${event.id}`,
       is_active: "eq.true",
-      select: "id,slug,name,price",
+      select: "id,slug,name,price,booking_url",
       order: "sort_order.asc"
     });
     const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
     if (!packages || packages.length < 2) {
-      throw new HttpError(400, "Add at least two active packages, such as Standard and Premium, before generating paired ticket QR codes.");
+      throw new HttpError(400, "Add at least two active packages, such as Standard and Premium, before generating package QR tickets.");
     }
     if (packages.some((item) => !Number.isSafeInteger(item.price) || item.price < 1
       || !Number.isSafeInteger(item.price * 100))) {
       throw new HttpError(500, "An event package has an invalid payment amount.");
     }
+    for (const item of packages) {
+      if (item.booking_url) {
+        let bookingUrl;
+        try {
+          bookingUrl = new URL(item.booking_url);
+        } catch {
+          throw new HttpError(500, `The ${item.name} package has an invalid booking URL.`);
+        }
+        if (bookingUrl.protocol !== "https:") {
+          throw new HttpError(500, `The ${item.name} package booking URL must use HTTPS.`);
+        }
+      }
+    }
     const origin = new URL(request.headers.origin);
+    const localPackages = packages.filter((item) => !item.booking_url);
     const groupedTickets = Array.from({ length: quantity }, () => ({
-      groupId: crypto.randomUUID(),
-      options: packages.map((item) => ({
+      groupId: localPackages.length > 1 ? crypto.randomUUID() : null,
+      options: localPackages.map((item) => ({
         event_id: event.id,
         package_id: item.id,
         payment_reference: `BATCH-${crypto.randomUUID()}`,
@@ -3334,12 +3352,29 @@ async function handleAdminApi(request, response, requestUrl) {
     const ticketQrCodes = await Promise.all(groupedTickets.map(async (group, index) => ({
       number: index + 1,
       ticket_group_id: group.groupId,
-      options: await Promise.all(group.options.map(async (ticket) => {
+      options: await Promise.all(packages.map(async (item) => {
+        if (item.booking_url) {
+          const bookingRedirectUrl = new URL("/ticket/booking", origin);
+          bookingRedirectUrl.searchParams.set("event", event.slug);
+          bookingRedirectUrl.searchParams.set("package", item.slug);
+          return {
+            package_name: item.name,
+            amount: item.price,
+            booking_url: item.booking_url,
+            qr_code: await QRCode.toDataURL(bookingRedirectUrl.href, {
+              errorCorrectionLevel: "H",
+              margin: 2,
+              width: 240
+            })
+          };
+        }
+        const ticket = group.options.find((option) => option.package_id === item.id);
         const ticketUrl = new URL("/ticket", origin);
         ticketUrl.searchParams.set("ticket", ticket.ticket_token);
         return {
-          package_name: ticket.item.name,
+          package_name: item.name,
           amount: ticket.amount,
+          booking_url: null,
           ticket_code: ticket.ticket_token,
           qr_code: await QRCode.toDataURL(ticketUrl.href, {
             errorCorrectionLevel: "H",
@@ -3350,15 +3385,17 @@ async function handleAdminApi(request, response, requestUrl) {
       }))
     })));
     for (const ticket of tickets) delete ticket.item;
-    const savedTickets = await supabaseRequest(
-      config,
-      "event_tickets?select=id",
-      {
-        method: "POST",
-        body: tickets,
-        prefer: "return=representation"
-      }
-    );
+    const savedTickets = tickets.length
+      ? await supabaseRequest(
+        config,
+        "event_tickets?select=id",
+        {
+          method: "POST",
+          body: tickets,
+          prefer: "return=representation"
+        }
+      )
+      : [];
     if (!savedTickets || savedTickets.length !== tickets.length) {
       throw new HttpError(502, "Could not save the complete ticket QR batch.");
     }
@@ -3589,6 +3626,49 @@ async function handleRequest(request, response) {
     requestUrl = new URL(request.url, "http://localhost");
   } catch {
     sendText(response, 400, "Invalid request path");
+    return;
+  }
+
+  if (requestUrl.pathname === "/ticket/booking") {
+    try {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        response.setHeader("Allow", "GET, HEAD");
+        sendText(response, 405, "Method not allowed");
+        return;
+      }
+      const eventSlug = requestUrl.searchParams.get("event") || "";
+      const packageSlug = requestUrl.searchParams.get("package") || "";
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)
+        || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(packageSlug)) {
+        throw new HttpError(404, "This booking link is invalid.");
+      }
+      const config = getAdminConfig();
+      if (!config.configured) throw new HttpError(503, "Ticket service is not configured.");
+      const { item } = await getEventPackage(config, eventSlug, packageSlug);
+      if (!item.booking_url) throw new HttpError(404, "This package does not use external booking.");
+      let bookingUrl;
+      try {
+        bookingUrl = new URL(item.booking_url);
+      } catch {
+        throw new HttpError(502, "This package has an invalid booking link.");
+      }
+      if (bookingUrl.protocol !== "https:") {
+        throw new HttpError(502, "This package has an invalid booking link.");
+      }
+      response.writeHead(302, {
+        Location: bookingUrl.href,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      });
+      response.end();
+    } catch (error) {
+      const status = error instanceof HttpError ? error.status : 502;
+      if (!(error instanceof HttpError)) {
+        console.error(`Ticket booking redirect failed: ${error.message}`);
+      }
+      if (!response.headersSent) sendText(response, status, error.message || "Could not open this booking link.");
+      else response.destroy();
+    }
     return;
   }
 

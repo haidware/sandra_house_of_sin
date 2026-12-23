@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Book Your Night | Sandra's House of Sin</title>
+  <title>Ticket Payment | Sandra's House of Sin</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Italiana&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=20261210">
@@ -10,27 +10,20 @@
 <body class="inner-page">
   <header class="nav-wrap"><nav class="nav"><a class="brand" href="index.html"><img class="brand-logo" src="assets/sandras-house-of-sin-logo.png" alt="Sandra's House of Sin"></a><button class="menu-toggle" type="button" aria-expanded="false"><span></span><span></span></button><div class="nav-links"><a href="ladies-connect.html#discover">Meet with HOS Sisters</a><a href="community.html">Community</a><a href="ladies-connect.html?auth=signup">Join the Sisters</a><a href="gallery.html">Gallery</a><a href="events.html">Events</a><a href="mailto:hello@sandrashouseofsin.com">Contact</a></div><a class="nav-cta" href="events.html">Events ↗</a></nav></header>
   <main>
-    <section class="page-hero"><div class="container"><p class="kicker">SECURE YOUR PLACE</p><h1>BOOK YOUR<br /><em>UNFORGETTABLE NIGHT</em></h1></div></section>
+    <section class="page-hero"><div class="container"><p class="kicker">TICKET PAYMENT</p><h1>USE YOUR<br /><em>PRINTED TICKET</em></h1></div></section>
     <section class="dark-section section"><div class="container booking-layout">
-      <form class="booking-form" id="booking-form">
-        <h2>Guest details</h2>
-        <label>Full name<input name="name" type="text" autocomplete="name" required placeholder="Your name"></label>
-        <div class="form-row"><label>Email address<input name="email" type="email" autocomplete="email" required placeholder="you@example.com"></label><label>Phone number<input name="phone" type="tel" autocomplete="tel" required placeholder="+234"></label></div>
-        <label>Preferred date<input name="date" type="date" required></label>
-        <div class="package-radio-list">
-          <label><input type="radio" name="package" value="Standard" data-price="60000" checked> <span><strong>Standard</strong><small>Event gate fee and hotel accommodation</small></span><b>₦60,000</b></label>
-          <label><input type="radio" name="package" value="Premium" data-price="100000"> <span><strong>Premium</strong><small>Premium event package</small></span><b>₦100,000</b></label>
-        </div>
-        <button class="button button-gold pay-button" id="pay-button" type="submit">Pay ₦60,000 with Paystack <span>→</span></button>
-        <p class="secure-note" id="payment-status" role="status" aria-live="polite">🔒 Secure checkout powered by Paystack</p>
-      </form>
+      <section class="booking-form" aria-labelledby="ticket-payment-title">
+        <h2 id="ticket-payment-title">Pay using the QR on your ticket</h2>
+        <p>Bring your physical ticket to event staff. They will scan its printed QR and confirm payment by cash, bank transfer, or Paystack.</p>
+        <p>After payment is confirmed, that same printed QR is activated for entry. No replacement QR is generated or printed.</p>
+        <a class="button button-gold" href="events.html">Browse events</a>
+      </section>
       <aside class="booking-summary">
-        <h3>Booking summary</h3>
+        <h3>Ticket details</h3>
         <div class="summary-line"><span>Event</span><strong id="summary-event">Night With Sandra and Friends</strong></div>
         <div class="summary-line" id="summary-hotel-row" hidden><span>Hotel</span><strong></strong></div>
         <div class="summary-line"><span>Package</span><strong id="summary-package">Standard</strong></div>
         <div class="summary-line"><span>Package price</span><strong id="summary-total">₦60,000</strong></div>
-        <div class="summary-total"><span>Total</span><strong id="summary-checkout-total">₦60,000</strong></div>
       </aside>
     </div></section>
   </main>

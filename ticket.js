@@ -1,10 +1,8 @@
 const ticketHeading = document.querySelector("#ticket-heading");
 const ticketStatus = document.querySelector("#ticket-status");
 const ticketDetails = document.querySelector("#ticket-details");
-const ticketQr = document.querySelector("#ticket-qr");
 const ticketCode = document.querySelector("#ticket-code");
 const ticketRetry = document.querySelector("#ticket-retry");
-const ticketPrint = document.querySelector("#ticket-print");
 let paymentReference = new URLSearchParams(window.location.search).get("reference")
   || new URLSearchParams(window.location.search).get("trxref");
 
@@ -37,7 +35,8 @@ async function verifyPayment() {
     document.querySelector("#ticket-package").textContent = `${result.package_name} package`;
     document.querySelector("#ticket-price").textContent =
       `Paid ₦${Number(result.amount).toLocaleString("en-NG")}`;
-    ticketCode.textContent = `Ticket code: ${result.ticket_code}`;
+    document.querySelector("#ticket-method").textContent = "Payment method: Paystack";
+    ticketCode.textContent = `Original ticket code: ${result.ticket_code}`;
     ticketHeading.textContent = result.ticket_status === "used"
       ? "Ticket already scanned"
       : "Your payment is confirmed";
@@ -46,11 +45,7 @@ async function verifyPayment() {
       return;
     }
 
-    ticketStatus.textContent = "Your single-use event ticket is ready.";
-    ticketQr.src = result.qr_code;
-    ticketQr.hidden = false;
-    document.querySelector("#ticket-scan-note").hidden = false;
-    ticketPrint.hidden = false;
+    ticketStatus.textContent = "Payment confirmed. The original printed QR is active for one entry; scan that same QR at the event.";
   } catch (error) {
     ticketHeading.textContent = "Could not verify payment";
     ticketStatus.textContent = error.message;
@@ -59,5 +54,4 @@ async function verifyPayment() {
 }
 
 ticketRetry.addEventListener("click", verifyPayment);
-ticketPrint.addEventListener("click", () => window.print());
 verifyPayment();

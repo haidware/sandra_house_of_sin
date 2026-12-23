@@ -2550,9 +2550,7 @@ function requireTicketStaffSession(request) {
   return session;
 }
 
-async function createTicketResult(event, item, ticket, origin) {
-  const ticketUrl = new URL("/ticket", origin);
-  ticketUrl.searchParams.set("ticket", ticket.ticket_token);
+function createTicketResult(event, item, ticket) {
   return {
     verified: true,
     event_title: event.title,
@@ -2560,12 +2558,7 @@ async function createTicketResult(event, item, ticket, origin) {
     amount: ticket.amount,
     payment_method: ticket.payment_method,
     ticket_status: ticket.status,
-    ticket_code: ticket.ticket_token,
-    qr_code: ticket.status === "paid" ? await QRCode.toDataURL(ticketUrl.href, {
-      errorCorrectionLevel: "H",
-      margin: 2,
-      width: 360
-    }) : null
+    ticket_code: ticket.ticket_token
   };
 }
 
@@ -2656,6 +2649,20 @@ async function handlePaymentApi(request, response, requestUrl) {
   }
   if (!isSameOrigin(request)) throw new HttpError(403, "This payment request was rejected.");
 
+  let initializationBody = null;
+  if (pathname === "/api/payments/initialize") {
+    initializationBody = await readJsonBody(request, 8192);
+    if (!initializationBody || typeof initializationBody !== "object" || Array.isArray(initializationBody)) {
+      throw new HttpError(400, "Booking details are invalid.");
+    }
+    if (initializationBody.staff_sale !== true) {
+      throw new HttpError(
+        409,
+        "Present the QR printed on your ticket to event staff. They will scan it and start Paystack checkout."
+      );
+    }
+  }
+
   const config = getPaymentConfig();
   if (!config.paymentsConfigured) {
     throw new HttpError(
@@ -2665,96 +2672,74 @@ async function handlePaymentApi(request, response, requestUrl) {
   }
 
   if (pathname === "/api/payments/initialize") {
-    const body = await readJsonBody(request, 8192);
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      throw new HttpError(400, "Booking details are invalid.");
-    }
-
-    const eventSlug = typeof body.event_slug === "string" ? body.event_slug : "";
-    const packageSlug = typeof body.package_slug === "string" ? body.package_slug : "";
+    const body = initializationBody;
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-    const staffSale = body.staff_sale === true;
-    if ((!staffSale && (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)
-      || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(packageSlug)))
-      || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-      throw new HttpError(400, "Enter a valid email address and choose an available package.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      throw new HttpError(400, "Enter a valid guest email address.");
     }
 
     let event;
     let item;
-    let ticketToken;
-    let precreatedTicket = null;
-    if (staffSale) {
-      requireTicketStaffSession(request);
-      ticketToken = typeof body.ticket_token === "string" ? body.ticket_token.trim() : "";
-      if (!/^[A-Za-z0-9_-]{43}$/.test(ticketToken)) {
-        throw new HttpError(400, "Scan a valid pre-generated ticket QR code.");
-      }
-      const ticketQuery = new URLSearchParams({
-        ticket_token: `eq.${ticketToken}`,
-        status: "eq.pending",
-        select: "id,event_id,package_id,payment_reference,ticket_token,amount,payment_method",
-        limit: "1"
-      });
-      const existingTickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`);
-      precreatedTicket = existingTickets && existingTickets[0];
-      if (!precreatedTicket) throw new HttpError(409, "This ticket is not available for sale.");
-      if (precreatedTicket.payment_method) {
-        throw new HttpError(409, "A Paystack checkout has already been started for this ticket.");
-      }
-      const eventQuery = new URLSearchParams({
-        id: `eq.${precreatedTicket.event_id}`,
-        is_published: "eq.true",
-        select: "id,slug,title",
-        limit: "1"
-      });
-      const events = await supabaseRequest(config, `events?${eventQuery}`);
-      event = events && events[0];
-      const packageQuery = new URLSearchParams({
-        id: `eq.${precreatedTicket.package_id}`,
-        event_id: `eq.${precreatedTicket.event_id}`,
-        is_active: "eq.true",
-        select: "id,event_id,slug,name,price",
-        limit: "1"
-      });
-      const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
-      item = packages && packages[0];
-      if (!event || !item) throw new HttpError(404, "This ticket package is no longer available.");
-      if (!Number.isSafeInteger(precreatedTicket.amount) || precreatedTicket.amount < 1) {
-        throw new HttpError(500, "This ticket has an invalid payment amount.");
-      }
-
-      const reserved = await supabaseRequest(config, "rpc/event_ticket_reserve_option", {
-        method: "POST",
-        body: {
-          p_ticket_token: ticketToken,
-          p_buyer_email: email
-        }
-      });
-      if (!reserved || !reserved.length) {
-        throw new HttpError(409, "This ticket or another package QR on it has already been selected.");
-      }
-      precreatedTicket = reserved[0];
-    } else {
-      const result = await getEventPackage(config, eventSlug, packageSlug);
-      event = result.event;
-      item = result.item;
-      if (item.booking_url) {
-        throw new HttpError(409, "This package must be booked through its external booking link.");
-      }
-      ticketToken = crypto.randomBytes(32).toString("base64url");
+    const ticketToken = typeof body.ticket_token === "string" ? body.ticket_token.trim() : "";
+    if (!/^[A-Za-z0-9_-]{43}$/.test(ticketToken)) {
+      throw new HttpError(400, "Scan a valid pre-generated ticket QR code.");
     }
+    requireTicketStaffSession(request);
+    const ticketQuery = new URLSearchParams({
+      ticket_token: `eq.${ticketToken}`,
+      status: "eq.pending",
+      select: "id,event_id,package_id,payment_reference,ticket_token,amount,payment_method",
+      limit: "1"
+    });
+    const existingTickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`);
+    let precreatedTicket = existingTickets && existingTickets[0];
+    if (!precreatedTicket) throw new HttpError(409, "This ticket is not available for sale.");
+    if (precreatedTicket.payment_method) {
+      throw new HttpError(409, "A Paystack checkout has already been started for this ticket.");
+    }
+    const eventQuery = new URLSearchParams({
+      id: `eq.${precreatedTicket.event_id}`,
+      is_published: "eq.true",
+      select: "id,slug,title",
+      limit: "1"
+    });
+    const events = await supabaseRequest(config, `events?${eventQuery}`);
+    event = events && events[0];
+    const packageQuery = new URLSearchParams({
+      id: `eq.${precreatedTicket.package_id}`,
+      event_id: `eq.${precreatedTicket.event_id}`,
+      is_active: "eq.true",
+      select: "id,event_id,slug,name,price",
+      limit: "1"
+    });
+    const packages = await supabaseRequest(config, `event_packages?${packageQuery}`);
+    item = packages && packages[0];
+    if (!event || !item) throw new HttpError(404, "This ticket package is no longer available.");
+    if (!Number.isSafeInteger(precreatedTicket.amount) || precreatedTicket.amount < 1) {
+      throw new HttpError(500, "This ticket has an invalid payment amount.");
+    }
+    const reservedTickets = await supabaseRequest(config, "rpc/event_ticket_reserve_option", {
+      method: "POST",
+      body: {
+        p_ticket_token: ticketToken,
+        p_buyer_email: email
+      }
+    });
+    if (!reservedTickets || !reservedTickets.length) {
+      throw new HttpError(409, "This ticket or another package QR on it has already been selected.");
+    }
+    precreatedTicket = reservedTickets[0];
 
     const origin = new URL(request.headers.origin);
-    const callbackUrl = new URL(staffSale ? "/ticket?sale=1" : "/ticket.html", origin);
-    if (staffSale) callbackUrl.searchParams.set("ticket", ticketToken);
+    const callbackUrl = new URL("/ticket?sale=1", origin);
+    callbackUrl.searchParams.set("ticket", ticketToken);
     let checkout;
     try {
       checkout = await paystackRequest(config, "transaction/initialize", {
         method: "POST",
         body: {
           email,
-          amount: String((staffSale ? precreatedTicket.amount : item.price) * 100),
+          amount: String(precreatedTicket.amount * 100),
           currency: "NGN",
           callback_url: callbackUrl.href,
           metadata: {
@@ -2762,12 +2747,13 @@ async function handlePaymentApi(request, response, requestUrl) {
             event_slug: event.slug,
             package_id: item.id,
             package_slug: item.slug,
-            ticket_token: ticketToken
+            ticket_token: ticketToken,
+            staff_sale: true
           }
         }
       });
     } catch (error) {
-      if (staffSale) await releaseTicketPaymentReservation(config, precreatedTicket);
+      await releaseTicketPaymentReservation(config, precreatedTicket);
       throw error;
     }
 
@@ -2775,58 +2761,36 @@ async function handlePaymentApi(request, response, requestUrl) {
     try {
       authorizationUrl = new URL(checkout.authorization_url);
     } catch {
-      if (staffSale) await releaseTicketPaymentReservation(config, precreatedTicket);
+      await releaseTicketPaymentReservation(config, precreatedTicket);
       throw new HttpError(502, "Paystack did not return a valid checkout link.");
     }
     if (authorizationUrl.protocol !== "https:" || authorizationUrl.hostname !== "checkout.paystack.com") {
-      if (staffSale) await releaseTicketPaymentReservation(config, precreatedTicket);
+      await releaseTicketPaymentReservation(config, precreatedTicket);
       throw new HttpError(502, "Paystack did not return a valid checkout link.");
     }
     if (typeof checkout.reference !== "string"
       || !/^[A-Za-z0-9._=-]{1,100}$/.test(checkout.reference)) {
-      if (staffSale) await releaseTicketPaymentReservation(config, precreatedTicket);
+      await releaseTicketPaymentReservation(config, precreatedTicket);
       throw new HttpError(502, "Paystack did not return a valid payment reference.");
     }
 
-    if (staffSale) {
-      const updateQuery = new URLSearchParams({
-        id: `eq.${precreatedTicket.id}`,
-        status: "eq.pending",
-        payment_reference: `eq.${precreatedTicket.payment_reference}`,
-        select: "id"
-      });
-      const updated = await supabaseRequest(config, `event_tickets?${updateQuery}`, {
-        method: "PATCH",
-        body: {
-          payment_reference: checkout.reference,
-          checkout_url: authorizationUrl.href
-        },
-        prefer: "return=representation"
-      });
-      if (!updated || !updated.length) {
-        await releaseTicketPaymentReservation(config, precreatedTicket);
-        throw new HttpError(409, "Could not assign the Paystack payment to this ticket. Do not retry the payment.");
-      }
-    } else {
-      const ticketQuery = new URLSearchParams({ select: "id" });
-      const tickets = await supabaseRequest(config, `event_tickets?${ticketQuery}`, {
-        method: "POST",
-        body: {
-          event_id: event.id,
-          package_id: item.id,
-          payment_reference: checkout.reference,
-          ticket_token: ticketToken,
-          buyer_email: email,
-          amount: item.price,
-          currency: "NGN",
-          status: "pending",
-          payment_method: "paystack"
-        },
-        prefer: "return=representation"
-      });
-      if (!tickets || !tickets.length) {
-        throw new HttpError(502, "Could not save your ticket reservation. Please retry checkout.");
-      }
+    const updateQuery = new URLSearchParams({
+      id: `eq.${precreatedTicket.id}`,
+      status: "eq.pending",
+      payment_reference: `eq.${precreatedTicket.payment_reference}`,
+      select: "id"
+    });
+    const updated = await supabaseRequest(config, `event_tickets?${updateQuery}`, {
+      method: "PATCH",
+      body: {
+        payment_reference: checkout.reference,
+        checkout_url: authorizationUrl.href
+      },
+      prefer: "return=representation"
+    });
+    if (!updated || !updated.length) {
+      await releaseTicketPaymentReservation(config, precreatedTicket);
+      throw new HttpError(409, "Could not assign the Paystack payment to this ticket. Do not retry the payment.");
     }
     sendJson(response, 200, { authorization_url: authorizationUrl.href });
     return;
@@ -2852,6 +2816,9 @@ async function handlePaymentApi(request, response, requestUrl) {
     || !/^[0-9a-f-]{36}$/i.test(metadata.package_id || "")
     || !/^[A-Za-z0-9_-]{43}$/.test(metadata.ticket_token || "")) {
     throw new HttpError(409, "This payment could not be matched to a booking.");
+  }
+  if (metadata.staff_sale !== true) {
+    throw new HttpError(409, "This payment is not linked to a preprinted ticket. Contact event staff for assistance.");
   }
 
   const eventQuery = new URLSearchParams({
@@ -2910,11 +2877,10 @@ async function handlePaymentApi(request, response, requestUrl) {
     throw new HttpError(409, "The paid ticket could not be recorded. Please contact the event organizer.");
   }
 
-  sendJson(response, 200, await createTicketResult(
+  sendJson(response, 200, createTicketResult(
     event,
     item,
-    ticket,
-    new URL(request.headers.origin)
+    ticket
   ));
 }
 
@@ -3038,11 +3004,10 @@ async function handleStaffTicketApi(request, response, requestUrl) {
     if (!events || !events.length || !packages || !packages.length) {
       throw new HttpError(502, "Could not load ticket details.");
     }
-    const ticketResult = await createTicketResult(
+    const ticketResult = createTicketResult(
       events[0],
       packages[0],
-      ticket,
-      getRequestOrigin(request)
+      ticket
     );
     sendJson(response, 200, {
       ...ticketResult,
@@ -3104,11 +3069,10 @@ async function handleStaffTicketApi(request, response, requestUrl) {
     }
     ticket.status = "paid";
     ticket.payment_method = manualPaymentMethod;
-    sendJson(response, 200, await createTicketResult(
+    sendJson(response, 200, createTicketResult(
       event,
       item,
-      ticket,
-      new URL(request.headers.origin)
+      ticket
     ));
     return;
   }

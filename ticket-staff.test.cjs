@@ -220,13 +220,21 @@ test("staff ticket batches require payment before one-time entry", async () => {
   try {
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const origin = `http://127.0.0.1:${server.address().port}`;
+    const staffTicketPage = await fetch(`${origin}/staff-ticket.html`);
+    const staffTicketPageHtml = await staffTicketPage.text();
+    assert.equal(staffTicketPage.status, 200);
+    assert.doesNotMatch(staffTicketPageHtml, /id="ticket-(?:qr|print)"/);
+    assert.match(staffTicketPageHtml, /No reprint is needed/);
     const staffPage = await fetch(`${origin}/ticket`);
     const staffPageHtml = await staffPage.text();
     assert.equal(staffPage.status, 200);
     assert.match(staffPageHtml, /staff-ticket\.js/);
     assert.match(staffPageHtml, /data-ticket-booking-redirect="true"/);
     const customerTicketPage = await fetch(`${origin}/ticket.html`);
+    const customerTicketPageHtml = await customerTicketPage.text();
     assert.equal(customerTicketPage.status, 200);
+    assert.doesNotMatch(customerTicketPageHtml, /id="ticket-(?:qr|print)"/);
+    assert.match(customerTicketPageHtml, /original QR printed on your ticket/i);
 
     const request = (path, body, cookie = "") => fetch(`${origin}${path}`, {
       method: "POST",
@@ -316,8 +324,10 @@ test("staff ticket batches require payment before one-time entry", async () => {
     assert.equal(cashSale.status, 200, JSON.stringify(paidCashTicket));
     assert.equal(paidCashTicket.ticket_status, "paid");
     assert.equal(paidCashTicket.payment_method, "cash");
+    assert.equal(paidCashTicket.qr_code, undefined);
     const standardTicket = batch.tickets[0].options[0];
     const premiumTicket = batch.tickets[0].options[1];
+    assert.equal(paidCashTicket.ticket_code, standardTicket.ticket_code);
     assert.equal(tickets.find((ticket) => ticket.ticket_token === standardTicket.ticket_code).status, "paid");
     assert.equal(tickets.find((ticket) => ticket.ticket_token === premiumTicket.ticket_code).status, "void");
     const invalidatedPackageQr = await fetch(
@@ -336,7 +346,7 @@ test("staff ticket batches require payment before one-time entry", async () => {
     const ticketStatusBody = await ticketStatus.json();
     assert.equal(ticketStatus.status, 200);
     assert.equal(ticketStatusBody.status, "paid");
-    assert.match(ticketStatusBody.qr_code, /^data:image\/png;base64,/);
+    assert.equal(ticketStatusBody.qr_code, undefined);
 
     const firstCheckin = await staffRequest("/api/tickets/staff/redeem", {
       ticket_token: standardTicket.ticket_code
@@ -359,6 +369,7 @@ test("staff ticket batches require payment before one-time entry", async () => {
     const callbackUrl = new URL(initialized.callback_url);
     assert.equal(callbackUrl.pathname, "/ticket");
     assert.equal(callbackUrl.searchParams.get("sale"), "1");
+    assert.equal(initialized.metadata.staff_sale, true);
     const premiumPaystackTicket = batch.tickets[1].options[1];
     const paystackTicketRow = tickets.find((ticket) => ticket.ticket_token === premiumPaystackTicket.ticket_code);
     const invalidatedStandardRow = tickets.find((ticket) => ticket.ticket_token === batch.tickets[1].options[0].ticket_code);
@@ -378,6 +389,8 @@ test("staff ticket batches require payment before one-time entry", async () => {
     assert.equal(paidPaystackTicket.verified, true);
     assert.equal(paidPaystackTicket.ticket_status, "paid");
     assert.equal(paidPaystackTicket.payment_method, "paystack");
+    assert.equal(paidPaystackTicket.qr_code, undefined);
+    assert.equal(paidPaystackTicket.ticket_code, premiumPaystackTicket.ticket_code);
     assert.equal(paystackTicketRow.status, "paid");
 
     const failedCheckoutTicket = batch.tickets[2];
@@ -396,6 +409,8 @@ test("staff ticket batches require payment before one-time entry", async () => {
     const bankTransferTicket = await retryBankTransferSale.json();
     assert.equal(retryBankTransferSale.status, 200, JSON.stringify(bankTransferTicket));
     assert.equal(bankTransferTicket.payment_method, "bank_transfer");
+    assert.equal(bankTransferTicket.qr_code, undefined);
+    assert.equal(bankTransferTicket.ticket_code, failedCheckoutTicket.options[1].ticket_code);
     const bankTransferCheckin = await staffRequest("/api/tickets/staff/redeem", {
       ticket_token: failedCheckoutTicket.options[1].ticket_code
     });

@@ -901,7 +901,6 @@ body.inner-page { background: #090a0d; color: #f4f1e8; }
 .ticket-details { margin: 28px 0; padding: 24px; border: 1px solid rgba(255,255,255,.14); background: #090a0d; }
 .ticket-details h2 { margin: 10px 0; font: 400 30px "Italiana", serif; }
 .ticket-price { color: #c9a764; font-size: 18px; font-weight: 700; }
-.ticket-qr { display: block; width: min(280px, 100%); margin: 20px auto; padding: 12px; background: white; }
 .ticket-code-label, .ticket-scan-note { color: rgba(255,255,255,.7); font-size: 13px; overflow-wrap: anywhere; }
 .ticket-card > .button { margin: 8px; }
 .staff-ticket-card { width: min(900px, 100%); }
@@ -930,7 +929,7 @@ body.inner-page { background: #090a0d; color: #f4f1e8; }
 
 @media print {
   body.inner-page { color: #111; background: white; }
-  .nav-wrap, .ticket-card > .button, #ticket-print { display: none !important; }
+  .nav-wrap, .ticket-card > .button { display: none !important; }
   .ticket-main { min-height: auto; padding: 0; }
   .ticket-card, .ticket-details { color: #111; background: white; border-color: #999; }
   .ticket-card h1, .ticket-status, .ticket-details h2, .ticket-code-label, .ticket-scan-note { color: #111; }

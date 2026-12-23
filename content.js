@@ -286,13 +286,18 @@
       const price = element("p", "price", priceLabel(item.price));
       const inclusions = element("ul");
       (item.inclusions || []).forEach((inclusion) => inclusions.append(element("li", "", inclusion)));
-      const button = element("button", "button button-gold", `Book ${item.name}`);
-      button.type = "button";
-      button.dataset.bookPackage = "";
-      button.dataset.packageSlug = item.slug;
-      button.dataset.packageName = item.name;
-      button.dataset.packagePrice = String(item.price);
-      button.dataset.packageBookingUrl = safeHotelUrl(item.booking_url);
+      const partnerUrl = safeHotelUrl(item.booking_url);
+      const button = element(
+        "a",
+        "button button-gold",
+        partnerUrl ? `Book ${item.name}` : "Payment instructions"
+      );
+      button.href = partnerUrl
+        || `booking.html?event=${encodeURIComponent(event.slug)}&package=${encodeURIComponent(item.slug)}`;
+      if (partnerUrl) {
+        button.target = "_blank";
+        button.rel = "noopener noreferrer";
+      }
       card.append(label, title, price, inclusions, button);
       return card;
     }));
@@ -326,8 +331,6 @@
     const packages = await getEventPackages(event.id);
     if (!packages) return;
 
-    const packageSection = document.querySelector("#event-packages");
-    if (packageSection) packageSection.dataset.eventSlug = event.slug;
     const eventImages = (galleryImages || []).filter((image) =>
       image.is_published && image.event_id === event.id
     );
@@ -436,45 +439,29 @@
   }
 
   async function renderBooking(defaultEvent) {
-    const form = document.querySelector("#booking-form");
-    if (!form) return;
-    const requestedSlug = new URLSearchParams(window.location.search).get("event");
+    const bookingSummary = document.querySelector(".booking-summary");
+    if (!bookingSummary) return;
+    const params = new URLSearchParams(window.location.search);
+    const requestedSlug = params.get("event");
     const event = requestedSlug ? await getEvent(requestedSlug) : defaultEvent;
     if (!event) return;
     const packages = await getEventPackages(event.id);
     if (!packages || !packages.length) return;
 
-    form.dataset.eventSlug = event.slug;
-    const packageList = form.querySelector(".package-radio-list");
-    packageList.replaceChildren(...packages.map((item, index) => {
-      const label = element("label");
-      const radio = element("input");
-      radio.type = "radio";
-      radio.name = "package";
-      radio.value = item.name;
-      radio.dataset.price = String(item.price);
-      radio.dataset.packageSlug = item.slug;
-      radio.checked = index === 0;
-      const details = element("span");
-      details.append(element("strong", "", item.name));
-      details.append(element("small", "", item.description || (item.inclusions || []).join(" · ")));
-      label.append(radio, document.createTextNode(" "), details, element("b", "", priceLabel(item.price)));
-      return label;
-    }));
-
-    const eventTitle = document.querySelector("#summary-event");
+    const requestedPackage = params.get("package");
+    const selectedPackage = packages.find((item) => item.slug === requestedPackage) || packages[0];
+    const eventTitle = bookingSummary.querySelector("#summary-event");
     if (eventTitle) eventTitle.textContent = event.title;
+    const packageName = bookingSummary.querySelector("#summary-package");
+    if (packageName) packageName.textContent = selectedPackage.name;
+    const packagePrice = bookingSummary.querySelector("#summary-total");
+    if (packagePrice) packagePrice.textContent = priceLabel(selectedPackage.price);
     const hotelRow = document.querySelector("#summary-hotel-row");
     if (hotelRow) {
       hotelRow.hidden = !event.hotel_name;
       const value = hotelRow.querySelector("strong");
       if (value) value.textContent = event.hotel_name;
     }
-
-    const requestedPackage = new URLSearchParams(window.location.search).get("package")
-      || window.location.hash.replace("#package-", "");
-    if (requestedPackage) window.selectBookingPackage(requestedPackage);
-    else window.updateBookingSummary();
   }
 
   async function renderPublicContent() {

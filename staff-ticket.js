@@ -73,7 +73,7 @@ function renderTicket(ticket) {
   if (ticket.checkout_url) ticketContinuePayment.href = ticket.checkout_url;
 
   if (status === "paid") {
-    ticketSaleState.textContent = `Payment confirmed by ${methodLabel}. This ticket is valid for one entry.`;
+    ticketSaleState.textContent = `Payment confirmed by ${methodLabel}. The original printed QR is active for one entry; scan that same QR at entry.`;
   } else if (status === "used") {
     ticketSaleState.textContent = "This ticket has already been checked in. Do not admit again.";
   } else if (paymentMethod === "paystack") {
@@ -88,16 +88,8 @@ function renderTicket(ticket) {
   document.querySelector("#ticket-result-price").textContent =
     `₦${Number(ticket.amount).toLocaleString("en-NG")}`;
   document.querySelector("#ticket-result-method").textContent = `Payment method: ${methodLabel}`;
-  const qr = document.querySelector("#ticket-qr");
-  if (ticket.qr_code) {
-    qr.src = ticket.qr_code;
-    qr.hidden = false;
-  } else {
-    qr.removeAttribute("src");
-    qr.hidden = true;
-  }
   document.querySelector("#ticket-code").textContent = ticket.ticket_code
-    ? `Ticket code: ${ticket.ticket_code}`
+    ? `Original ticket code: ${ticket.ticket_code}`
     : "";
   ticketRetryButton.hidden = true;
 }
@@ -144,7 +136,7 @@ async function verifyPaystackPayment() {
       return;
     }
     renderTicket(ticket);
-    setStaffStatus("Paystack confirmed payment. The ticket is valid for one entry.");
+    setStaffStatus("Paystack confirmed payment. The original printed QR is now active; scan that same QR once at entry. No reprint is needed.");
   } catch (error) {
     setStaffStatus(`Could not verify payment: ${error.message}`, true);
     ticketRetryButton.hidden = false;
@@ -209,7 +201,7 @@ async function confirmManualTicketPayment(paymentMethod, button) {
       body: { ticket_token: activeTicketToken }
     });
     renderTicket(ticket);
-    setStaffStatus(`${paymentMethod === "cash" ? "Cash" : "Bank transfer"} confirmed. This ticket is now valid for one entry.`);
+    setStaffStatus(`${paymentMethod === "cash" ? "Cash" : "Bank transfer"} confirmed. The original printed QR is now active; scan that same QR once at entry. No reprint is needed.`);
   } catch (error) {
     setStaffStatus(`Could not confirm ${paymentMethod === "cash" ? "cash" : "bank transfer"}: ${error.message}`, true);
   } finally {
@@ -247,7 +239,6 @@ ticketPaystackForm.addEventListener("submit", async (event) => {
 });
 
 ticketRetryButton.addEventListener("click", verifyPaystackPayment);
-document.querySelector("#ticket-print").addEventListener("click", () => window.print());
 
 staffSignOut.addEventListener("click", async () => {
   try {

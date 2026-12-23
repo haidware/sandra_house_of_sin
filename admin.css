@@ -82,6 +82,13 @@
 .ticket-batch-controls input { width: 180px; min-height: 46px; border: 1px solid rgba(255,255,255,.2); padding: 10px 12px; background: #090a0d; color: #f4f1e8; }
 .package-qr-ticket-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; width: 100%; }
 .package-qr-ticket { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 16px; border: 1px solid #c9a764; background: #090a0d; color: #f4f1e8; text-align: center; }
+.package-qr-ticket-list--artwork { grid-template-columns: minmax(0, 1fr); }
+.package-qr-ticket--artwork { display: block; padding: 0; border: 0; background: transparent; }
+.package-qr-ticket-artwork { position: relative; width: 100%; aspect-ratio: 1280 / 427; overflow: hidden; }
+.package-qr-ticket-artwork-background { position: absolute; inset: 0; width: 100%; height: 100%; }
+.package-qr-ticket-artwork-qr { position: absolute; width: 6.640625%; height: auto; aspect-ratio: 1; background: white; }
+.package-qr-ticket-artwork-qr--standard { top: 16.6276%; left: 84.140625%; }
+.package-qr-ticket-artwork-qr--premium { top: 51.2881%; left: 84.140625%; }
 .package-qr-ticket figcaption { font-size: 14px; font-weight: 700; }
 .package-qr-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .package-qr-option { display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0; padding: 10px; border: 1px solid rgba(255,255,255,.2); background: #111218; }
@@ -167,6 +174,7 @@
   #event-ticket-qr-result > .ticket-print-instructions,
   .package-qr-option a { display: none !important; }
   .package-qr-ticket-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8mm; }
+  .package-qr-ticket-list--artwork { grid-template-columns: minmax(0, 1fr); gap: 5mm; }
   .package-qr-ticket {
     break-inside: avoid;
     border: 2px solid #b9914d;
@@ -174,9 +182,11 @@
     color: #111;
     background: white;
   }
+  .package-qr-ticket--artwork { padding: 0; border: 0; background: transparent; }
+  .package-qr-ticket-artwork { width: 100%; }
   .package-qr-options { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3mm; }
   .package-qr-option { border-color: #222; color: #111; background: white; }
   .package-qr-option strong, .package-qr-option span { color: #111; }
   .package-qr-option img { width: 35mm; }
-  @page { margin: 10mm; }
+  @page { size: landscape; margin: 6mm; }
 }

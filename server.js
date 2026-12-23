@@ -3359,6 +3359,7 @@ async function handleAdminApi(request, response, requestUrl) {
           bookingRedirectUrl.searchParams.set("package", item.slug);
           return {
             package_name: item.name,
+            package_slug: item.slug,
             amount: item.price,
             booking_url: item.booking_url,
             qr_code: await QRCode.toDataURL(bookingRedirectUrl.href, {
@@ -3373,6 +3374,7 @@ async function handleAdminApi(request, response, requestUrl) {
         ticketUrl.searchParams.set("ticket", ticket.ticket_token);
         return {
           package_name: item.name,
+          package_slug: item.slug,
           amount: ticket.amount,
           booking_url: null,
           ticket_code: ticket.ticket_token,
@@ -3400,6 +3402,7 @@ async function handleAdminApi(request, response, requestUrl) {
       throw new HttpError(502, "Could not save the complete ticket QR batch.");
     }
     sendJson(response, 200, {
+      event_slug: event.slug,
       event_title: event.title,
       tickets: ticketQrCodes
     });

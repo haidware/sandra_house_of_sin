@@ -780,14 +780,56 @@ document.querySelector("#event-ticket-qr-generate").addEventListener("click", as
       method: "POST",
       body: { event_slug: eventSlug, quantity }
     });
+    const usesDarkRoomTicketDesign = result.event_slug === "the-dark-room-event-with-strippers-and-hos-ladies";
     const instructions = document.createElement("p");
     instructions.className = "ticket-print-instructions";
-    instructions.textContent = "House of Sin package QRs use staff payment and entry scanning. Partner-booking QRs open the external booking site, where the partner issues and validates its ticket. Partner sales are not included in House of Sin ticket counts.";
+    instructions.textContent = usesDarkRoomTicketDesign
+      ? "The Dark Room tickets use the supplied print design with each ticket's Standard and Premium QRs placed over the original QR positions. Partner-booking QRs open the external booking site; partner sales are not included in House of Sin counts."
+      : "House of Sin package QRs use staff payment and entry scanning. Partner-booking QRs open the external booking site, where the partner issues and validates its ticket. Partner sales are not included in House of Sin ticket counts.";
     const ticketList = document.createElement("div");
-    ticketList.className = "package-qr-ticket-list";
-    result.tickets.forEach((ticket) => {
+    ticketList.className = `package-qr-ticket-list${usesDarkRoomTicketDesign ? " package-qr-ticket-list--artwork" : ""}`;
+    for (const ticket of result.tickets) {
       const card = document.createElement("figure");
       card.className = "package-qr-ticket";
+      if (usesDarkRoomTicketDesign && ticket.options.length === 2) {
+        card.classList.add("package-qr-ticket--artwork");
+        const standardOption = ticket.options.find((option) => option.package_slug === "standard")
+          || ticket.options[0];
+        const premiumOption = ticket.options.find((option) => option.package_slug === "premium")
+          || ticket.options[1];
+        const artwork = document.createElement("div");
+        artwork.className = "package-qr-ticket-artwork";
+        const imageSources = [
+          {
+            src: "assets/the-dark-room-ticket-template.jpeg",
+            alt: `The Dark Room physical ticket design, ticket ${ticket.number}`,
+            className: "package-qr-ticket-artwork-background"
+          },
+          {
+            src: standardOption.qr_code,
+            alt: `Standard package QR for ${result.event_title}, ticket ${ticket.number}`,
+            className: "package-qr-ticket-artwork-qr package-qr-ticket-artwork-qr--standard"
+          },
+          {
+            src: premiumOption.qr_code,
+            alt: `Premium package QR for ${result.event_title}, ticket ${ticket.number}`,
+            className: "package-qr-ticket-artwork-qr package-qr-ticket-artwork-qr--premium"
+          }
+        ];
+        const images = await Promise.all(imageSources.map(({ src, alt, className }) => new Promise((resolve, reject) => {
+          const image = document.createElement("img");
+          image.className = className;
+          image.alt = alt;
+          image.addEventListener("load", () => resolve(image), { once: true });
+          image.addEventListener("error", () => reject(new Error("Could not load the ticket artwork or a package QR.")), { once: true });
+          image.src = src;
+        })));
+        artwork.append(...images);
+        card.append(artwork);
+        ticketList.append(card);
+        continue;
+      }
+
       const heading = document.createElement("figcaption");
       heading.className = "ticket-print-heading";
       heading.textContent = `${result.event_title} · ADMIT ONE · Ticket ${ticket.number}`;
@@ -817,13 +859,13 @@ document.querySelector("#event-ticket-qr-generate").addEventListener("click", as
       });
       card.append(heading, options);
       ticketList.append(card);
-    });
+    }
     resultElement.append(instructions, ticketList);
     resultElement.hidden = false;
     printButton.hidden = false;
-    showNotice(`${result.tickets.length} paired printable ticket${result.tickets.length === 1 ? "" : "s"} generated.`, "success");
+    showNotice(`${result.tickets.length} printable ticket${result.tickets.length === 1 ? "" : "s"} generated.`, "success");
   } catch (error) {
-    showNotice(`Could not generate paired ticket QRs: ${error.message}`, "error");
+    showNotice(`Could not generate printable tickets: ${error.message}`, "error");
   } finally {
     button.disabled = false;
     button.textContent = "Generate ticket batch";

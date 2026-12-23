@@ -257,10 +257,12 @@ test("staff ticket batches require payment before one-time entry", async () => {
     }, adminCookie);
     const batch = await generatedBatch.json();
     assert.equal(generatedBatch.status, 200, JSON.stringify(batch));
+    assert.equal(batch.event_slug, event.slug);
     assert.equal(batch.tickets.length, 3);
     assert.ok(batch.tickets.every((ticket) => ticket.options.length === 2));
     assert.ok(batch.tickets.flatMap((ticket) => ticket.options)
       .every((option) => /^data:image\/png;base64,/.test(option.qr_code)));
+    assert.deepEqual(batch.tickets[0].options.map((option) => option.package_slug), ["standard", "premium"]);
     assert.equal(tickets.length, 6);
     assert.equal(new Set(tickets.map((ticket) => ticket.ticket_group_id)).size, 3);
     assert.ok(tickets.every((ticket) => ticket.status === "pending" && ticket.payment_method === null));
